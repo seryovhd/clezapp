@@ -3048,14 +3048,21 @@ const handleMessage = async (
       // Si el cliente respondió escribiendo su número de teléfono en el mensaje de texto
       if (!detectedRealNumber && !msg.key.fromMe && bodyMessage) {
         const cleanDigits = bodyMessage.replace(/[\s\-\(\)\+]/g, "").trim();
-        const phoneMatch = cleanDigits.match(/\b(\d{9,14})\b/) || bodyMessage.replace(/[\s\-\(\)]/g, "").match(/(?:\+)?(\d{9,14})/);
+        const phoneMatch = cleanDigits.match(/\b(\d{8,14})\b/) || bodyMessage.replace(/[\s\-\(\)]/g, "").match(/(?:\+)?(\d{8,14})/);
         const candidate = phoneMatch ? (phoneMatch[1] || phoneMatch[0]) : "";
-        if (candidate && candidate !== lidNumber && candidate.length >= 9 && candidate.length <= 14) {
-          detectedRealNumber = candidate;
-          logger.info(`📱 [LID -> JID] Número real detectado en el texto del mensaje para contacto LID ${lidNumber}: ${candidate}`);
+        if (candidate && candidate !== lidNumber && candidate.length >= 8 && candidate.length <= 14) {
+          // Normalizar y validar mediante onWhatsApp (Método A)
+          const normalized = await IdentityResolverService.verifyAndNormalizePhoneNumber(
+            candidate,
+            companyId,
+            wbot
+          );
+
+          detectedRealNumber = normalized;
+          logger.info(`📱 [LID -> JID] Número real verificado con onWhatsApp para contacto LID ${lidNumber}: ${candidate} -> ${detectedRealNumber}`);
 
           // Enviar confirmación al usuario
-          const confirmNotice = `✅ ¡Muchas gracias! Tu número *${candidate}* ha sido registrado correctamente en tu ficha de cliente.`;
+          const confirmNotice = `✅ ¡Muchas gracias! Tu número *+${detectedRealNumber}* ha sido verificado y registrado correctamente en tu ficha de cliente.`;
           try {
             await wbot.sendMessage(msg.key.remoteJid!, { text: confirmNotice }, { quoted: msg as any });
           } catch (eNotice) {

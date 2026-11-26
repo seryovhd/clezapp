@@ -6,6 +6,7 @@ import Message from "../../models/Message";
 import ContactCustomField from "../../models/ContactCustomField";
 import { getIO } from "../../libs/socket";
 import { logger } from "../../utils/logger";
+import { Op } from "sequelize";
 
 export interface ResolvedIdentity {
   phoneNumber: string;
@@ -195,6 +196,75 @@ export class IdentityResolverService {
   }
 
   /**
+   * Método A: Verifica y normaliza un número de teléfono usando onWhatsApp.
+   * Si el cliente escribe un número local (ej: 997506255 de 9 dígitos sin prefijo),
+   * deduce el prefijo de país (ej: 51 Perú) y valida directamente contra WhatsApp.
+   */
+  public static async verifyAndNormalizePhoneNumber(
+    rawNumber: string,
+    companyId: number,
+    wbot?: any
+  ): Promise<string> {
+    if (!rawNumber) return rawNumber;
+    const cleanDigits = rawNumber.replace(/\D/g, "");
+    if (!cleanDigits) return rawNumber;
+
+    // Si ya viene con prefijo internacional completo (>= 11 dígitos, ej: 51997506255)
+    if (cleanDigits.length >= 11) {
+      if (wbot?.onWhatsApp) {
+        try {
+          const [verified] = await wbot.onWhatsApp(`${cleanDigits}@s.whatsapp.net`);
+          if (verified?.exists && verified.jid) {
+            const normalized = verified.jid.replace(/@.*$/, "").replace(/\D/g, "");
+            logger.info(`🎯 [onWhatsApp] Número internacional ya válido: ${normalized}`);
+            return normalized;
+          }
+        } catch (e) {}
+      }
+      return cleanDigits;
+    }
+
+    // Si tiene entre 8 y 10 dígitos (formato local típico sin prefijo de país, ej. 9 dígitos en Perú)
+    if (cleanDigits.length >= 8 && cleanDigits.length <= 10) {
+      let countryPrefix = "51"; // Default Perú
+      try {
+        const botId = wbot?.user?.id || "";
+        const botDigits = botId.replace(/\D/g, "");
+        if (botDigits.startsWith("51")) {
+          countryPrefix = "51";
+        } else if (botDigits.length >= 10) {
+          countryPrefix = botDigits.substring(0, 2);
+        }
+      } catch (e) {}
+
+      const candidateWithPrefix = `${countryPrefix}${cleanDigits}`;
+
+      // 1. Probar validación nativa con WhatsApp usando onWhatsApp (Método A)
+      if (wbot?.onWhatsApp) {
+        try {
+          const [verified] = await wbot.onWhatsApp(`${candidateWithPrefix}@s.whatsapp.net`);
+          if (verified?.exists && verified.jid) {
+            const finalNormalized = verified.jid.replace(/@.*$/, "").replace(/\D/g, "");
+            logger.info(
+              `🎯 [IdentityResolver - Método A] onWhatsApp validó número local ${cleanDigits} con prefijo ${countryPrefix} -> ${finalNormalized}`
+            );
+            return finalNormalized;
+          }
+        } catch (e) {
+          logger.warn(`Error en onWhatsApp para ${candidateWithPrefix}:`, e);
+        }
+      }
+
+      // 2. Si no hubo respuesta de red pero es número celular típico de Perú (9 dígitos empezando en 9)
+      if (cleanDigits.length === 9 && cleanDigits.startsWith("9")) {
+        return `51${cleanDigits}`;
+      }
+    }
+
+    return cleanDigits;
+  }
+
+  /**
    * Ejecuta la auto-fusión transparente de un contacto/ticket provisional que se creó con LID
    * cuando por fin se descubre su número telefónico real.
    */
@@ -216,11 +286,17 @@ export class IdentityResolverService {
         where: { companyId, number: cleanReal }
       });
 
-      // Buscar si existe un contacto huérfano cuyo número o lid coincida con el LID
+      // Buscar si existe un contacto huérfano cuyo número o lid coincida con el LID,
+      // o con la versión sin prefijo de país (ej. 997506255 vs 51997506255)
+      const shortNumber = (cleanReal.startsWith("51") && cleanReal.length === 11) ? cleanReal.substring(2) : null;
       const lidContact = await Contact.findOne({
         where: {
           companyId,
-          number: cleanLid
+          [Op.or]: [
+            { number: cleanLid },
+            ...(shortNumber ? [{ number: shortNumber }] : []),
+            ...(cleanLid ? [{ lid: cleanLid }] : [])
+          ]
         }
       });
 
