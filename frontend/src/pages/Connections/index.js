@@ -741,7 +741,7 @@ const Connections = () => {
   const restartWhatsapps = async () => {
     try {
       await api.post(`/whatsapp-restart/`);
-      toast.warn("Aguarde... reiniciando...");
+      toast.info("Restaurando conexiones sin perder sesión...");
     } catch (err) {
       toastError(err);
     }

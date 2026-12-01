@@ -103,6 +103,86 @@ const clearReconnectTimer = (whatsappId: number): void => {
   }
 };
 
+// Caché en memoria de la versión de WhatsApp Web (30 min) para evitar múltiples peticiones simultáneas
+let cachedWaVersion: { version: [number, number, number]; isLatest: boolean; fetchedAt: number } | null = null;
+let waVersionInFlight: Promise<{ version: [number, number, number]; isLatest: boolean }> | null = null;
+const WA_VERSION_TTL_MS = 30 * 60 * 1000;
+
+const getWaWebVersion = async (
+  sessionName: string
+): Promise<{ version: [number, number, number]; isLatest: boolean }> => {
+  if (cachedWaVersion && Date.now() - cachedWaVersion.fetchedAt < WA_VERSION_TTL_MS) {
+    return { version: cachedWaVersion.version, isLatest: cachedWaVersion.isLatest };
+  }
+
+  if (waVersionInFlight) {
+    return waVersionInFlight;
+  }
+
+  waVersionInFlight = (async () => {
+    try {
+      const waWeb = await fetchLatestWaWebVersion();
+      if (waWeb?.version && waWeb.version.length === 3) {
+        cachedWaVersion = { version: waWeb.version, isLatest: waWeb.isLatest, fetchedAt: Date.now() };
+        return { version: waWeb.version, isLatest: waWeb.isLatest };
+      }
+      throw new Error("Versión de WA Web vacía o inválida");
+    } catch (verErr) {
+      logger.warn(`Aviso fetchLatestWaWebVersion (${sessionName}), usando fallback Baileys: ${verErr}`);
+      const fallback = await fetchLatestBaileysVersion();
+      cachedWaVersion = { version: fallback.version, isLatest: fallback.isLatest, fetchedAt: Date.now() };
+      return { version: fallback.version, isLatest: fallback.isLatest };
+    } finally {
+      waVersionInFlight = null;
+    }
+  })();
+
+  return waVersionInFlight;
+};
+
+// Watchdog ligero: detecta sockets WebSocket congelados en silencio y los reconecta sin pedir QR
+let wbotWatchdogStarted = false;
+const ensureWbotWatchdog = (): void => {
+  if (wbotWatchdogStarted) return;
+  wbotWatchdogStarted = true;
+
+  const timer = setInterval(async () => {
+    try {
+      const snapshot = [...sessions];
+      for (const sess of snapshot) {
+        const wId = sess?.id;
+        if (!wId || reconnectTimersMap.has(wId)) continue;
+
+        const isWsClosed = (sess as any)?.ws?.isOpen === false;
+        if (isWsClosed) {
+          const wRecord = await Whatsapp.findByPk(wId);
+          if (
+            wRecord &&
+            wRecord.status === "CONNECTED" &&
+            wRecord.session &&
+            wRecord.session !== "null" &&
+            wRecord.type !== "evolution" &&
+            wRecord.type !== "whatsapp_business" &&
+            wRecord.type !== "facebook_messenger"
+          ) {
+            logger.warn(`🩺 [Watchdog] Socket de ${wRecord.name} (ID ${wId}) cerrado en silencio. Reconectando sin perder sesión...`);
+            await removeWbot(wId, false);
+            StartWhatsAppSession(wRecord, wRecord.companyId).catch(err => {
+              logger.error(`[Watchdog] Error reconectando ${wRecord.name}:`, err);
+            });
+          }
+        }
+      }
+    } catch (err) {
+      logger.warn("[Watchdog] Error en verificación periódica de sockets:", err);
+    }
+  }, 2 * 60 * 1000);
+
+  if (typeof timer.unref === "function") {
+    timer.unref();
+  }
+};
+
 export const getWbot = (whatsappId: number): Session => {
   const sessionIndex = sessions.findIndex(s => s.id === whatsappId);
 
@@ -166,25 +246,50 @@ export const restartWbot = async (
   session?: any
 ): Promise<void> => {
   try {
-    const options: FindOptions = {
-      where: {
-        companyId,
-      },
-      attributes: ["id"],
-    }
-
-    const whatsapp = await Whatsapp.findAll(options);
-
-    whatsapp.map(async c => {
-      const sessionIndex = sessions.findIndex(s => s.id === c.id);
-      if (sessionIndex !== -1) {
-        sessions[sessionIndex].ws.close();
-      }
-
+    const whatsapps = await Whatsapp.findAll({
+      where: { companyId }
     });
 
+    const baileysConnections = whatsapps.filter(
+      c =>
+        c.type !== "facebook_messenger" &&
+        c.type !== "whatsapp_business" &&
+        c.type !== "evolution" &&
+        c.connectionType !== "evolution"
+    );
+
+    // Reconectar de forma escalonada conservando las credenciales en BD (sin pedir QR)
+    for (let i = 0; i < baileysConnections.length; i++) {
+      const c = baileysConnections[i];
+      const hasSavedSession = Boolean(c.session && c.session.trim() !== "" && c.session !== "null");
+      const inMemoryIndex = sessions.findIndex(s => s.id === c.id);
+
+      if (!hasSavedSession && inMemoryIndex === -1) {
+        continue;
+      }
+
+      clearReconnectTimer(c.id);
+      reconnectRetriesMap.delete(c.id);
+
+      logger.info(`🔄 [Restaurar] Reiniciando conexión ${c.name} (ID ${c.id}) conservando sesión...`);
+      await removeWbot(c.id, false);
+
+      const delayMs = i * 1500;
+      const timer = setTimeout(async () => {
+        reconnectTimersMap.delete(c.id);
+        try {
+          const freshWhatsapp = await Whatsapp.findByPk(c.id);
+          if (!freshWhatsapp) return;
+          await StartWhatsAppSession(freshWhatsapp, companyId);
+        } catch (err) {
+          logger.error(`[Restaurar] Error al reiniciar ${c.name} (ID ${c.id}):`, err);
+        }
+      }, delayMs);
+
+      reconnectTimersMap.set(c.id, timer);
+    }
   } catch (err) {
-    logger.error(err);
+    logger.error("Error en restartWbot:", err);
   }
 };
 
@@ -225,22 +330,8 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
 
         const { id, name, provider } = whatsappUpdate;
 
-        let version: [number, number, number];
-        let isLatest = false;
-        try {
-          const waWeb = await fetchLatestWaWebVersion();
-          if (waWeb?.version && waWeb.version.length === 3) {
-            version = waWeb.version;
-            isLatest = waWeb.isLatest;
-          } else {
-            throw new Error("Versión de WA Web vacía o inválida");
-          }
-        } catch (verErr) {
-          logger.warn(`Aviso fetchLatestWaWebVersion (${name}), usando fallback Baileys: ${verErr}`);
-          const fallback = await fetchLatestBaileysVersion();
-          version = fallback.version;
-          isLatest = fallback.isLatest;
-        }
+        ensureWbotWatchdog();
+        const { version, isLatest } = await getWaWebVersion(name);
         const isLegacy = provider === "stable" ? true : false;
 
         logger.info(`using WA v${version.join(".")}, isLatest: ${isLatest}`);
@@ -287,6 +378,18 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
         });
 
         wsocket.ev.on("creds.update", saveState);
+
+        // Enviar ACK inmediato para stanzas <status> (historias) no manejadas por Baileys v7 (#2858)
+        // Evita que WhatsApp bloquee la cola de mensajes entrantes y cierre con Stream Errored (ack) 500
+        wsocket.ws?.on("CB:status", async (node: any) => {
+          try {
+            if (typeof (wsocket as any)?.sendMessageAck === "function") {
+              await (wsocket as any).sendMessageAck(node);
+            }
+          } catch (err) {
+            logger.warn(`Aviso al confirmar ACK de CB:status (${name}):`, err);
+          }
+        });
 
         wsocket.ev.on('messages.upsert', async (m) => {
           try {
@@ -370,7 +473,9 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
 
               const retries = reconnectRetriesMap.get(id) || 0;
               reconnectRetriesMap.set(id, retries + 1);
-              const reconnectDelay = Math.min(2000 * Math.pow(1.5, Math.min(retries, 6)), 30000);
+              const baseDelay = Math.min(2000 * Math.pow(1.5, Math.min(retries, 6)), 30000);
+              const jitter = Math.floor(Math.random() * 2000) + 500;
+              const reconnectDelay = baseDelay + jitter;
 
               const scheduleReconnect = () => {
                 clearReconnectTimer(id);
