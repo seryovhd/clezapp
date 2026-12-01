@@ -5,6 +5,7 @@ import makeWASocket, {
   WAMessage,
   DisconnectReason,
   fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   makeCacheableSignalKeyStore,
   isJidBroadcast,
   WAMessageKey,
@@ -91,6 +92,16 @@ export default function msg() {
 const sessions: Session[] = [];
 
 const retriesQrCodeMap = new Map<number, number>();
+const reconnectRetriesMap = new Map<number, number>();
+const reconnectTimersMap = new Map<number, NodeJS.Timeout>();
+
+const clearReconnectTimer = (whatsappId: number): void => {
+  const timer = reconnectTimersMap.get(whatsappId);
+  if (timer) {
+    clearTimeout(timer);
+    reconnectTimersMap.delete(whatsappId);
+  }
+};
 
 export const getWbot = (whatsappId: number): Session => {
   const sessionIndex = sessions.findIndex(s => s.id === whatsappId);
@@ -141,6 +152,10 @@ export const removeWbot = async (
       }
     }
     retriesQrCodeMap.delete(whatsappId);
+    if (isLogout) {
+      clearReconnectTimer(whatsappId);
+      reconnectRetriesMap.delete(whatsappId);
+    }
   } catch (err) {
     logger.error("Error en removeWbot:", err);
   }
@@ -193,7 +208,7 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
             return;
           } else {
             logger.info(`🔄 Limpiando sesión pendiente anterior para: ${whatsapp.name}`);
-            try { (existing as any).ws?.close(); } catch (e) {}
+            try { (existing as any).ws?.close(); } catch (e) { }
             sessions.splice(existingSessionIndex, 1);
           }
         }
@@ -209,7 +224,22 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
 
         const { id, name, provider } = whatsappUpdate;
 
-        const { version, isLatest } = await fetchLatestBaileysVersion();
+        let version: [number, number, number];
+        let isLatest = false;
+        try {
+          const waWeb = await fetchLatestWaWebVersion();
+          if (waWeb?.version && waWeb.version.length === 3) {
+            version = waWeb.version;
+            isLatest = waWeb.isLatest;
+          } else {
+            throw new Error("Versión de WA Web vacía o inválida");
+          }
+        } catch (verErr) {
+          logger.warn(`Aviso fetchLatestWaWebVersion (${name}), usando fallback Baileys: ${verErr}`);
+          const fallback = await fetchLatestBaileysVersion();
+          version = fallback.version;
+          isLatest = fallback.isLatest;
+        }
         const isLegacy = provider === "stable" ? true : false;
 
         logger.info(`using WA v${version.join(".")}, isLatest: ${isLatest}`);
@@ -336,14 +366,33 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
                 });
               }
 
-              const retries = retriesQrCodeMap.get(id) || 0;
-              retriesQrCodeMap.set(id, retries + 1);
-              const reconnectDelay = Math.min(2000 * Math.pow(1.5, Math.min(retries, 4)), 10000);
+              const retries = reconnectRetriesMap.get(id) || 0;
+              reconnectRetriesMap.set(id, retries + 1);
+              const reconnectDelay = Math.min(2000 * Math.pow(1.5, Math.min(retries, 6)), 30000);
+
+              const scheduleReconnect = () => {
+                clearReconnectTimer(id);
+                const timer = setTimeout(async () => {
+                  reconnectTimersMap.delete(id);
+                  try {
+                    const existingWhatsapp = await Whatsapp.findByPk(id);
+                    if (!existingWhatsapp) {
+                      logger.info(`🛑 Conexión ${name} (ID ${id}) fue eliminada; cancelando reconexión.`);
+                      reconnectRetriesMap.delete(id);
+                      return;
+                    }
+                    await StartWhatsAppSession(existingWhatsapp, existingWhatsapp.companyId);
+                  } catch (err) {
+                    logger.error(`Error al reconectar sesión ${name} (ID ${id}):`, err);
+                  }
+                }, reconnectDelay);
+                reconnectTimersMap.set(id, timer);
+              };
 
               if (disconect !== DisconnectReason.loggedOut) {
                 removeWbot(id, false);
-                logger.info(`Reintentando conexión para ${name} en ${reconnectDelay}ms (intento #${retries + 1})...`);
-                setTimeout(() => StartWhatsAppSession(whatsapp, whatsapp.companyId), reconnectDelay);
+                logger.info(`Reintentando conexión para ${name} en ${Math.round(reconnectDelay)}ms (intento #${retries + 1})...`);
+                scheduleReconnect();
               } else {
                 await whatsapp.update({ status: "PENDING", session: "", number: "" });
                 await DeleteBaileysService(whatsapp.id);
@@ -353,12 +402,14 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
                   session: whatsapp
                 });
                 removeWbot(id, false);
-                setTimeout(() => StartWhatsAppSession(whatsapp, whatsapp.companyId), reconnectDelay);
+                scheduleReconnect();
               }
             }
 
             if (connection === "open") {
               retriesQrCodeMap.delete(id);
+              reconnectRetriesMap.delete(id);
+              clearReconnectTimer(id);
               await whatsapp.update({
                 status: "CONNECTED",
                 qrcode: "",
@@ -403,6 +454,7 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
                 retriesQrCodeMap.delete(id);
               } else {
                 logger.info(`Session QRCode Generate ${name}`);
+                reconnectRetriesMap.delete(id);
                 retriesQrCodeMap.set(id, (retriesQrCode += 1));
 
                 await whatsapp.update({
