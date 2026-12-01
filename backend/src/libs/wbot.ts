@@ -202,12 +202,13 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
         const existingSessionIndex = sessions.findIndex(s => s.id === whatsapp.id);
         if (existingSessionIndex !== -1) {
           const existing = sessions[existingSessionIndex];
-          if ((existing as any)?.user?.id) {
+          const wsAlive = (existing as any)?.ws?.isOpen !== false;
+          if ((existing as any)?.user?.id && wsAlive) {
             logger.info(`✅ Reutilizando sesión conectada para: ${whatsapp.name}`);
             resolve(existing);
             return;
           } else {
-            logger.info(`🔄 Limpiando sesión pendiente anterior para: ${whatsapp.name}`);
+            logger.info(`🔄 Limpiando sesión pendiente o inactiva anterior para: ${whatsapp.name}`);
             try { (existing as any).ws?.close(); } catch (e) { }
             sessions.splice(existingSessionIndex, 1);
           }
@@ -253,7 +254,7 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
           socket: wsocket
         });
 
-        const { state, saveState } = await authState(whatsapp);
+        const { state, saveState, flushState } = await authState(whatsappUpdate);
 
         //const msgRetryCounterCache = new NodeCache();
         const userDevicesCache: CacheStore = new NodeCache();
@@ -269,6 +270,7 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
           browser: ["Mac OS", "Chrome", "14.4.1"],
           defaultQueryTimeoutMs: undefined,
           msgRetryCounterCache,
+          userDevicesCache,
           markOnlineOnConnect: false,
           connectTimeoutMs: 30_000,
           keepAliveIntervalMs: 20_000,
@@ -390,6 +392,9 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
               };
 
               if (disconect !== DisconnectReason.loggedOut) {
+                if (disconect !== 403) {
+                  await flushState().catch(e => logger.warn(`Aviso flushState (${name}):`, e));
+                }
                 removeWbot(id, false);
                 logger.info(`Reintentando conexión para ${name} en ${Math.round(reconnectDelay)}ms (intento #${retries + 1})...`);
                 scheduleReconnect();
@@ -475,7 +480,6 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
             }
           }
         );
-        wsocket.ev.on("creds.update", saveState);
 
         wsocket.ev.on(
           "presence.update",

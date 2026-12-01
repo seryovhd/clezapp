@@ -192,17 +192,21 @@ export const initIO = (httpServer: Server): SocketIO => {
       if (!ticketId || ticketId === "undefined") {
         return;
       }
-      
+
       try {
-        const ticket = await Ticket.findByPk(ticketId);
-        
+        const ticketKey = String(ticketId).trim();
+        const isNumericId = /^\d+$/.test(ticketKey);
+        const ticket = isNumericId
+          ? await Ticket.findByPk(Number(ticketKey))
+          : await Ticket.findOne({ where: { uuid: ticketKey } });
+
         if (!ticket) {
-          logger.warn(`INTENTO DE UNIRSE A UN CANAL DE TICKET INEXISTENTE - TICKET: ${ticketId} POR USUARIO: ${user.id}`);
+          logger.warn(`INTENTO DE UNIRSE A UN CANAL DE TICKET INEXISTENTE - TICKET: ${ticketKey} POR USUARIO: ${user.id}`);
           return;
         }
-        
+
         if (ticket.companyId !== user.companyId) {
-          logger.warn(`ACCESO DENEGADO PARA OTRA COMPAÑIA - TICKET: ${ticketId} POR USUARIO: ${user.id}`);
+          logger.warn(`ACCESO DENEGADO PARA OTRA COMPAÑIA - TICKET: ${ticketKey} POR USUARIO: ${user.id}`);
           return;
         }
 
@@ -215,30 +219,50 @@ export const initIO = (httpServer: Server): SocketIO => {
           isQueueAllowed;
 
         if (!isAllowed) {
-          logger.warn(`ACCESO DENEGADO PARA OTRO USUARIO - TICKET: ${ticketId} POR USUARIO: ${user.id}`);
+          logger.warn(`ACCESO DENEGADO PARA OTRO USUARIO - TICKET: ${ticketKey} POR USUARIO: ${user.id}`);
           return;
         }
-        
+
+        const canonicalRoom = ticket.id.toString();
         let c: number;
-        if ((c = counters.incrementCounter(`ticket-${ticketId}`)) === 1) {
-          socket.join(ticketId);
+        if ((c = counters.incrementCounter(`ticket-${canonicalRoom}`)) === 1) {
+          socket.join(canonicalRoom);
+          if (ticketKey !== canonicalRoom) {
+            socket.join(ticketKey);
+          }
         }
-        logger.debug(`joinChatbox[${c}]: Channel: ${ticketId} by user ${user.id}`);
+        logger.debug(`joinChatbox[${c}]: Channel: ${canonicalRoom} (req: ${ticketKey}) by user ${user.id}`);
       } catch (error) {
         logger.error(`Error in joinChatBox: ${error.message}`);
       }
     });
-    
+
     socket.on("leaveChatBox", async (ticketId: string) => {
       if (!ticketId || ticketId === "undefined") {
         return;
       }
 
-      let c: number;
-      if ((c = counters.decrementCounter(`ticket-${ticketId}`)) === 0) {
-        socket.leave(ticketId);
+      try {
+        const ticketKey = String(ticketId).trim();
+        let canonicalRoom = ticketKey;
+        if (!/^\d+$/.test(ticketKey)) {
+          const ticket = await Ticket.findOne({ where: { uuid: ticketKey }, attributes: ["id"] });
+          if (ticket) {
+            canonicalRoom = ticket.id.toString();
+          }
+        }
+
+        let c: number;
+        if ((c = counters.decrementCounter(`ticket-${canonicalRoom}`)) === 0) {
+          socket.leave(canonicalRoom);
+          if (ticketKey !== canonicalRoom) {
+            socket.leave(ticketKey);
+          }
+        }
+        logger.debug(`leaveChatbox[${c}]: Channel: ${canonicalRoom} by user ${user.id}`);
+      } catch (error) {
+        logger.error(`Error in leaveChatBox: ${error.message}`);
       }
-      logger.debug(`leaveChatbox[${c}]: Channel: ${ticketId} by user ${user.id}`);
     });
 
     socket.on("joinNotification", async () => {

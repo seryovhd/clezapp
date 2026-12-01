@@ -10,7 +10,11 @@ import { getDestinationJid } from "./ResolveLidHelper";
 
 const SetTicketMessagesAsRead = async (ticket: Ticket): Promise<void> => {
   await ticket.update({ unreadMessages: 0 });
-  await cacheLayer.set(`contacts:${ticket.contactId}:unreads`, "0");
+  try {
+    await cacheLayer.set(`contacts:${ticket.contactId}:unreads`, "0");
+  } catch (errCache: any) {
+    logger.warn(`[SetTicketMessagesAsRead] Redis cacheLayer no disponible: ${errCache?.message || errCache}`);
+  }
 
   try {
     if (!ticket.whatsapp) {

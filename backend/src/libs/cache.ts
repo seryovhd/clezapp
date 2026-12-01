@@ -1,8 +1,19 @@
 import Redis from "ioredis";
 import { REDIS_URI_CONNECTION } from "../config/redis";
 import * as crypto from "crypto";
+import { logger } from "../utils/logger";
 
-const redis = new Redis(REDIS_URI_CONNECTION);
+const redis = new Redis(REDIS_URI_CONNECTION, {
+  maxRetriesPerRequest: 2,
+  commandTimeout: 3000,
+  retryStrategy(times) {
+    return Math.min(times * 500, 5000);
+  }
+});
+
+redis.on("error", err => {
+  logger.warn(`[Redis Cache] Error de conexión: ${err?.message || err}`);
+});
 
 function encryptParams(params: any) {
   const str = JSON.stringify(params);

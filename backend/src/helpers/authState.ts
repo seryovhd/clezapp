@@ -16,12 +16,17 @@ const KEY_MAP: Partial<{ [T in keyof SignalDataTypeMap]: string }> = {
   "sender-key-memory": "senderKeyMemory",
   "lid-mapping": "lidMapping",
   "device-list": "deviceList",
-  tctoken: "tctoken"
+  tctoken: "tctoken",
+  "identity-key": "identityKeys"
 };
 
 const authState = async (
   whatsapp: Whatsapp
-): Promise<{ state: AuthenticationState; saveState: () => void }> => {
+): Promise<{
+  state: AuthenticationState;
+  saveState: () => void;
+  flushState: () => Promise<void>;
+}> => {
   let creds: AuthenticationCreds;
   let keys: any = {};
 
@@ -42,9 +47,11 @@ const authState = async (
     try {
       const sessionData = JSON.stringify({ creds, keys }, BufferJSON.replacer, 0);
 
-      await whatsapp.update({
-        session: sessionData
-      });
+      await Whatsapp.update(
+        { session: sessionData },
+        { where: { id: whatsapp.id } }
+      );
+      whatsapp.session = sessionData;
 
       logger.info(`✅ Sesión guardada para WhatsApp: ${whatsapp.name}`);
     } catch (error) {
@@ -73,6 +80,22 @@ const authState = async (
     scheduleSave(2000);
   };
 
+  const flushState = async (): Promise<void> => {
+    if (saveTimeout) {
+      clearTimeout(saveTimeout);
+      saveTimeout = null;
+      hasPendingChanges = true;
+    }
+    let waitLoops = 0;
+    while (isSaving && waitLoops < 30) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      waitLoops++;
+    }
+    if (hasPendingChanges) {
+      await doSave();
+    }
+  };
+
   // ✅ CARGA DE SESIÓN CON VALIDACIÓN
   if (whatsapp.session && whatsapp.session !== null && whatsapp.session !== "null") {
     try {
@@ -82,6 +105,10 @@ const authState = async (
       if (result.creds && result.creds.noiseKey && result.creds.signedIdentityKey) {
         creds = result.creds;
         keys = result.keys || {};
+        // Limpiar clave corrupta heredada si existía de versiones previas sin identity-key en KEY_MAP
+        if (keys && Object.prototype.hasOwnProperty.call(keys, "undefined")) {
+          delete keys["undefined"];
+        }
         logger.info(`✅ Sesión recuperada de BD para: ${whatsapp.name}`);
       } else {
         throw new Error('Estructura de credenciales inválida');
@@ -104,10 +131,10 @@ const authState = async (
       creds,
       keys: {
         get: (type, ids) => {
-          const key = KEY_MAP[type];
+          const key = KEY_MAP[type] || type;
           return ids.reduce((dict: any, id) => {
             let value = keys[key]?.[id];
-            if (value) {
+            if (value !== undefined && value !== null) {
               if (type === "app-state-sync-key") {
                 value = proto.Message.AppStateSyncKeyData.fromObject(value);
               }
@@ -118,16 +145,27 @@ const authState = async (
         },
         set: (data: any) => {
           for (const i in data) {
-            const key = KEY_MAP[i as keyof SignalDataTypeMap];
+            const key = KEY_MAP[i as keyof SignalDataTypeMap] || i;
             keys[key] = keys[key] || {};
-            Object.assign(keys[key], data[i]);
+            const categoryData = data[i];
+            if (categoryData && typeof categoryData === "object") {
+              for (const id in categoryData) {
+                const value = categoryData[id];
+                if (value === null || value === undefined) {
+                  delete keys[key][id];
+                } else {
+                  keys[key][id] = value;
+                }
+              }
+            }
           }
           // Debounced save para evitar leak de memoria y freeze
           scheduleSave(2500);
         }
       }
     },
-    saveState
+    saveState,
+    flushState
   };
 };
 

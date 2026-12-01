@@ -3190,15 +3190,20 @@ const handleMessage = async (
 
     let unreadMessages = 0;
 
-    if (msg.key.fromMe) {
-      await cacheLayer.set(`contacts:${contact.id}:unreads`, "0");
-    } else {
-      const unreads = await cacheLayer.get(`contacts:${contact.id}:unreads`);
-      unreadMessages = +unreads + 1;
-      await cacheLayer.set(
-        `contacts:${contact.id}:unreads`,
-        `${unreadMessages}`
-      );
+    try {
+      if (msg.key.fromMe) {
+        await cacheLayer.set(`contacts:${contact.id}:unreads`, "0");
+      } else {
+        const unreads = await cacheLayer.get(`contacts:${contact.id}:unreads`);
+        unreadMessages = +(unreads || 0) + 1;
+        await cacheLayer.set(
+          `contacts:${contact.id}:unreads`,
+          `${unreadMessages}`
+        );
+      }
+    } catch (errCache: any) {
+      logger.warn(`[handleMessage] Redis cacheLayer no disponible temporalmente (continuando sin bloqueo): ${errCache?.message || errCache}`);
+      unreadMessages = msg.key.fromMe ? 0 : 1;
     }
 
     const lastMessage = await Message.findOne({
