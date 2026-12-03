@@ -4,6 +4,11 @@ import LidMapping from "../../models/LidMapping";
 import Ticket from "../../models/Ticket";
 import Message from "../../models/Message";
 import ContactCustomField from "../../models/ContactCustomField";
+import TicketNote from "../../models/TicketNote";
+import Schedule from "../../models/Schedule";
+import TicketTag from "../../models/TicketTag";
+import TicketTraking from "../../models/TicketTraking";
+import UserRating from "../../models/UserRating";
 import { getIO } from "../../libs/socket";
 import { logger } from "../../utils/logger";
 import { Op } from "sequelize";
@@ -341,7 +346,32 @@ export class IdentityResolverService {
             { where: { ticketId: lTicket.id, companyId } }
           );
 
-          // Traspasar o eliminar referencias hijas
+          // Transferir notas y recordatorios al ticket real
+          await TicketNote.update(
+            { ticketId: realTicket.id, contactId: realContact.id },
+            { where: { ticketId: lTicket.id } }
+          );
+          await Schedule.update(
+            { ticketId: realTicket.id, contactId: realContact.id },
+            { where: { ticketId: lTicket.id, companyId } }
+          );
+
+          // Conservar el último mensaje si el ticket real aún no tenía o el del LID es más reciente
+          if (
+            lTicket.lastMessage &&
+            (!realTicket.lastMessage ||
+              (lTicket.updatedAt && realTicket.updatedAt && lTicket.updatedAt > realTicket.updatedAt))
+          ) {
+            await realTicket.update({
+              lastMessage: lTicket.lastMessage
+            });
+          }
+
+          // Limpiar dependencias con llave foránea antes de destruir el ticket temporal
+          await TicketTag.destroy({ where: { ticketId: lTicket.id } });
+          await TicketTraking.destroy({ where: { ticketId: lTicket.id } });
+          await UserRating.destroy({ where: { ticketId: lTicket.id } });
+
           try {
             const io = getIO();
             io.to(`company-${companyId}-${lTicket.status}`)
@@ -361,7 +391,18 @@ export class IdentityResolverService {
           { contactId: realContact.id },
           { where: { contactId: lidContact.id, companyId } }
         );
+        await TicketNote.update(
+          { contactId: realContact.id },
+          { where: { contactId: lidContact.id } }
+        );
+        await Schedule.update(
+          { contactId: realContact.id },
+          { where: { contactId: lidContact.id, companyId } }
+        );
       }
+
+      // Persistir también en LidMappings para futuras resoluciones instantáneas
+      await IdentityResolverService.saveLidMapping(companyId, cleanLid, cleanReal).catch(() => {});
 
       // 2. Asegurar que todos los mensajes pendientes queden asociados al contacto real
       await Message.update(

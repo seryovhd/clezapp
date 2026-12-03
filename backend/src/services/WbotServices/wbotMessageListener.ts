@@ -853,15 +853,15 @@ const verifyContact = async (
       logger.info(`✅ [verifyContact] Contacto LID ${cleanLidNumber} resuelto automáticamente a número real ${resolvedIdentity.phoneNumber}`);
       cleanNumber = resolvedIdentity.phoneNumber;
       msgContact.id = `${cleanNumber}@s.whatsapp.net`;
-      // Intentar auto-fusión si existía un contacto provisional huérfano
-      IdentityResolverService.autoMergeIfDuplicate(companyId, cleanNumber, cleanLidNumber).catch(() => {});
+      // Intentar auto-fusión antes de crear/actualizar contacto para evitar duplicados por condición de carrera
+      await IdentityResolverService.autoMergeIfDuplicate(companyId, cleanNumber, cleanLidNumber).catch(() => {});
     } else {
       const resolvedPhone = await resolveLidToPhone(cleanLidNumber, wbot, companyId);
       if (resolvedPhone) {
         logger.info(`✅ [verifyContact] Contacto LID ${cleanLidNumber} resuelto automáticamente a número real ${resolvedPhone}`);
         cleanNumber = resolvedPhone;
         msgContact.id = `${resolvedPhone}@s.whatsapp.net`;
-        IdentityResolverService.autoMergeIfDuplicate(companyId, cleanNumber, cleanLidNumber).catch(() => {});
+        await IdentityResolverService.autoMergeIfDuplicate(companyId, cleanNumber, cleanLidNumber).catch(() => {});
       }
     }
   }
