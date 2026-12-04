@@ -26,7 +26,7 @@ const ShowTicketUUIDService = async (uuid: string): Promise<Ticket> => {
       {
         model: Queue,
         as: "queue",
-        attributes: ["id", "name", "color"]
+        attributes: ["id", "name", "color", "promptId"]
       },
       {
         model: Whatsapp,
@@ -52,7 +52,8 @@ const ShowTicketUUIDService = async (uuid: string): Promise<Ticket> => {
           "facebookPageName",
           // Campos generales
           "token",
-          "qrcode"
+          "qrcode",
+          "promptId"
         ]
       },
       {

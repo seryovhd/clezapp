@@ -9,6 +9,7 @@ import {
 	MenuItem,
 	ThemeProvider,
 	createTheme,
+	Tooltip,
 	useMediaQuery
 } from "@material-ui/core";
 import {
@@ -177,44 +178,49 @@ const TicketActionButtonsCustom = ({ ticket, handleClose }) => {
 		return null;
 	}
 	const isBotActive = ticket.botActive !== false;
+	const hasAiAgent = Boolean(ticket.promptId || ticket.queue?.promptId || ticket.whatsapp?.promptId);
 	return (
 		<div className={classes.actionButtons} style={{ display: "flex", alignItems: "center", gap: isMobile ? 4 : 6 }}>
-			{ticket.status !== "closed" && !ticket.isGroup && (
+			{ticket.status !== "closed" && !ticket.isGroup && hasAiAgent && (
 				<ButtonGroup size="small" variant="outlined" style={{ borderRadius: 16, overflow: "hidden" }}>
-					<Button
-						onClick={() => !isBotActive && handleToggleBotMode(true)}
-						startIcon={<AndroidIcon style={{ fontSize: isMobile ? 13 : 16 }} />}
-						disabled={loading}
-						style={{
-							textTransform: "none",
-							fontWeight: isBotActive ? 700 : 500,
-							fontSize: isMobile ? "0.68rem" : undefined,
-							minWidth: isMobile ? 0 : undefined,
-							padding: isMobile ? "2px 6px" : "3px 10px",
-							backgroundColor: isBotActive ? "#0ea5e9" : "transparent",
-							color: isBotActive ? "#fff" : (theme.palette.type === "dark" ? "#cbd5e1" : "#475569"),
-							borderColor: isBotActive ? "#0ea5e9" : undefined
-						}}
-					>
-						Bot
-					</Button>
-					<Button
-						onClick={() => isBotActive && handleToggleBotMode(false)}
-						startIcon={<PersonIcon style={{ fontSize: isMobile ? 13 : 16 }} />}
-						disabled={loading}
-						style={{
-							textTransform: "none",
-							fontWeight: !isBotActive ? 700 : 500,
-							fontSize: isMobile ? "0.68rem" : undefined,
-							minWidth: isMobile ? 0 : undefined,
-							padding: isMobile ? "2px 6px" : "3px 10px",
-							backgroundColor: !isBotActive ? "#f59e0b" : "transparent",
-							color: !isBotActive ? "#fff" : (theme.palette.type === "dark" ? "#cbd5e1" : "#475569"),
-							borderColor: !isBotActive ? "#f59e0b" : undefined
-						}}
-					>
-						Humano
-					</Button>
+					<Tooltip title="Modo Bot (IA)">
+						<Button
+							onClick={() => !isBotActive && handleToggleBotMode(true)}
+							startIcon={!isMobile ? <AndroidIcon style={{ fontSize: 16 }} /> : null}
+							disabled={loading}
+							aria-label="Bot"
+							style={{
+								textTransform: "none",
+								fontWeight: isBotActive ? 700 : 500,
+								minWidth: isMobile ? 32 : undefined,
+								padding: isMobile ? "4px 8px" : "3px 10px",
+								backgroundColor: isBotActive ? "#0ea5e9" : "transparent",
+								color: isBotActive ? "#fff" : (theme.palette.type === "dark" ? "#cbd5e1" : "#475569"),
+								borderColor: isBotActive ? "#0ea5e9" : undefined
+							}}
+						>
+							{isMobile ? <AndroidIcon style={{ fontSize: 17 }} /> : "Bot"}
+						</Button>
+					</Tooltip>
+					<Tooltip title="Modo Humano">
+						<Button
+							onClick={() => isBotActive && handleToggleBotMode(false)}
+							startIcon={!isMobile ? <PersonIcon style={{ fontSize: 16 }} /> : null}
+							disabled={loading}
+							aria-label="Humano"
+							style={{
+								textTransform: "none",
+								fontWeight: !isBotActive ? 700 : 500,
+								minWidth: isMobile ? 32 : undefined,
+								padding: isMobile ? "4px 8px" : "3px 10px",
+								backgroundColor: !isBotActive ? "#f59e0b" : "transparent",
+								color: !isBotActive ? "#fff" : (theme.palette.type === "dark" ? "#cbd5e1" : "#475569"),
+								borderColor: !isBotActive ? "#f59e0b" : undefined
+							}}
+						>
+							{isMobile ? <PersonIcon style={{ fontSize: 17 }} /> : "Humano"}
+						</Button>
+					</Tooltip>
 				</ButtonGroup>
 			)}
 			{ticket.status === "closed" && (
@@ -242,27 +248,33 @@ const TicketActionButtonsCustom = ({ ticket, handleClose }) => {
 								overflow: "hidden"
 							}}
 						>
-							<Button
-								className={classes.resolverButton}
-								onClick={() => handleUpdateTicketStatus(null, "closed", user?.id)}
-								startIcon={<CheckCircleIcon />}
-								style={{
-									borderRadius: 0,
-									fontWeight: "bold",
-									textTransform: "uppercase",
-									padding: "6px 16px",
-									backgroundColor: theme.palette.type === 'dark' ? '#333333' : '#0077e3',
-									color: "#fff",
-								}}
-							>
-								{i18n.t("messagesList.header.buttons.resolve")}
-							</Button>
+							<Tooltip title={i18n.t("messagesList.header.buttons.resolve")}>
+								<Button
+									className={classes.resolverButton}
+									onClick={() => handleUpdateTicketStatus(null, "closed", user?.id)}
+									startIcon={!isMobile ? <CheckCircleIcon /> : null}
+									aria-label={i18n.t("messagesList.header.buttons.resolve")}
+									style={{
+										borderRadius: 0,
+										fontWeight: "bold",
+										textTransform: "uppercase",
+										minWidth: isMobile ? 34 : undefined,
+										padding: isMobile ? "4px 8px" : "6px 16px",
+										backgroundColor: theme.palette.type === 'dark' ? '#333333' : '#0077e3',
+										color: "#fff",
+									}}
+								>
+									{isMobile ? <CheckCircleIcon style={{ fontSize: 18 }} /> : i18n.t("messagesList.header.buttons.resolve")}
+								</Button>
+							</Tooltip>
 							<Button
 								color="primary"
 								onClick={(e) => setMenuAnchor(e.currentTarget)}
 								style={{
 									backgroundColor: theme.palette.type === 'dark' ? '#333333' : '#0077e3',
 									color: "#fff",
+									minWidth: isMobile ? 24 : undefined,
+									padding: isMobile ? "4px 2px" : undefined,
 									borderLeft: "1px solid rgba(255, 255, 255, 0.2)"
 								}}
 							>

@@ -42,7 +42,7 @@ const ShowTicketService = async (
       {
         model: Queue,
         as: "queue",
-        attributes: ["id", "name", "color"],
+        attributes: ["id", "name", "color", "promptId"],
         include: ["prompt", "queueIntegrations"]
       },
       {
@@ -69,7 +69,8 @@ const ShowTicketService = async (
           "facebookPageName",
           // Campos generales
           "token",
-          "qrcode"
+          "qrcode",
+          "promptId"
         ]
       },
       {

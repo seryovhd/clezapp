@@ -89,15 +89,21 @@ const TicketBotBanners = ({ ticket, onTicketUpdated }) => {
     };
   }, [ticketId, user?.companyId, socketManager]);
 
+  const hasAiAgent = Boolean(
+    ticket?.promptId || ticket?.queue?.promptId || ticket?.whatsapp?.promptId
+  );
+
   const showHumanBanner =
     Boolean(ticketId) &&
     !ticket?.isGroup &&
     ticket?.status !== "closed" &&
+    hasAiAgent &&
     ticket?.botActive === false &&
     !hideHumanBanner;
 
   const visibleNotes = ticketNotes
     .filter((n) => !dismissedNoteIds.includes(n.id))
+    .filter((n) => hasAiAgent || Boolean(n.userId || n.user?.name))
     .slice(0, 3);
 
   const totalVisible = (showHumanBanner ? 1 : 0) + visibleNotes.length;
@@ -238,13 +244,13 @@ const TicketBotBanners = ({ ticket, onTicketUpdated }) => {
         <Paper
           className={classes.notesBox}
           style={{
-            padding: isMobile ? "6px 10px" : "6px 14px",
-            backgroundColor: isDark ? "#2d2614" : "#fefce8",
-            borderBottom: `1px solid ${isDark ? "#5c4d21" : "#fde68a"}`,
+            padding: 0,
+            gap: 0,
             maxHeight: isMobile ? 120 : 140,
           }}
         >
           {visibleNotes.map((n) => {
+            const isManualNote = Boolean(n.userId || n.user?.name);
             const rawClean = String(n.note || "")
               .replace(/^(🤖\s*)?(IA:\s*)?/i, "")
               .replace(/^(?:El\s+)?Cliente(?:\s+[^:,\s]+)?(?:\s*[:,-]\s*|\s+)/i, "")
@@ -252,18 +258,33 @@ const TicketBotBanners = ({ ticket, onTicketUpdated }) => {
             const cleanNote = rawClean
               ? rawClean.charAt(0).toUpperCase() + rawClean.slice(1)
               : "";
+            const noteBg = isManualNote
+              ? (isDark ? "#172554" : "#eff6ff")
+              : (isDark ? "#2d2614" : "#fefce8");
+            const noteBorder = isManualNote
+              ? (isDark ? "#1d4ed8" : "#bfdbfe")
+              : (isDark ? "#5c4d21" : "#fde68a");
+            const noteColor = isManualNote
+              ? (isDark ? "#bfdbfe" : "#1e3a8a")
+              : (isDark ? "#fde68a" : "#78350f");
+
             return (
             <Box
               key={n.id}
               display="flex"
               alignItems="flex-start"
               justifyContent="space-between"
-              style={{ gap: 6 }}
+              style={{
+                gap: 6,
+                padding: isMobile ? "6px 10px" : "6px 14px",
+                backgroundColor: noteBg,
+                borderBottom: `1px solid ${noteBorder}`,
+              }}
             >
               <Typography
                 variant="caption"
                 style={{
-                  color: isDark ? "#fde68a" : "#78350f",
+                  color: noteColor,
                   fontSize: isMobile ? "0.72rem" : "0.76rem",
                   lineHeight: 1.35,
                   wordBreak: "break-word",
@@ -272,7 +293,7 @@ const TicketBotBanners = ({ ticket, onTicketUpdated }) => {
                 }}
               >
                 <strong>
-                  {n.user?.name ? `🔒 ${n.user.name}:` : "🔒🤖:"}
+                  {isManualNote ? `🔒 ${n.user?.name || "Asesor"}:` : "🔒🤖:"}
                 </strong>{" "}
                 {cleanNote}
               </Typography>
@@ -282,7 +303,7 @@ const TicketBotBanners = ({ ticket, onTicketUpdated }) => {
                 onClick={() => setDismissedNoteIds((prev) => [...prev, n.id])}
                 style={{
                   padding: 2,
-                  color: isDark ? "#fde68a" : "#78350f",
+                  color: noteColor,
                   flexShrink: 0,
                 }}
               >

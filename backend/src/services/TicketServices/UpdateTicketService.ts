@@ -166,7 +166,7 @@ const UpdateTicketService = async ({
         flowWebhook: false
       });
 
-      await TicketNote.destroy({ where: { ticketId: ticket.id } });
+      await TicketNote.destroy({ where: { ticketId: ticket.id, userId: null } });
 
       ticketTraking.finishedAt = moment().toDate();
       ticketTraking.whatsappId = ticket.whatsappId;

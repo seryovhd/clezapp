@@ -128,7 +128,7 @@ const ListTicketsService = async ({
     {
       model: Queue,
       as: "queue",
-      attributes: ["id", "name", "color"]
+      attributes: ["id", "name", "color", "promptId"]
     },
     {
       model: User,
@@ -143,7 +143,7 @@ const ListTicketsService = async ({
     {
       model: Whatsapp,
       as: "whatsapp",
-      attributes: ["id", "name", "type", "status"]
+      attributes: ["id", "name", "type", "status", "promptId"]
     },
   ];
 
