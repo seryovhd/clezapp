@@ -2,6 +2,7 @@ import * as Yup from "yup";
 import AppError from "../../errors/AppError";
 import Prompt from "../../models/Prompt";
 import ShowPromptService from "./ShowPromptService";
+import { fetchExternalText } from "../IntegrationsServices/AIService";
 
 interface PromptData {
     id?: number;
@@ -28,6 +29,13 @@ interface PromptData {
     handoffMessage?: string;
     knowledgeBase?: string;
     resetOnClose?: boolean;
+    finishKeywords?: string;
+    restartKeywords?: string;
+    restartMessage?: string;
+    inactivityMessage?: string;
+    inactivityMinutes?: number;
+    promptUrl?: string;
+    knowledgeBaseUrl?: string;
 }
 
 interface Request {
@@ -47,7 +55,7 @@ const UpdatePromptService = async ({
         name: Yup.string().required("El nombre del Prompt es obligatorio."),
         prompt: Yup.string().required("Debes escribir las instrucciones en el campo Prompt."),
         apiKey: Yup.string().required("La API Key es obligatoria."),
-        queueId: Yup.number().required("Debes seleccionar una Fila/Cola."),
+        queueId: Yup.number().nullable(),
         maxMessages: Yup.number().required("El máximo de mensajes es obligatorio.")
     });
 
@@ -73,11 +81,29 @@ const UpdatePromptService = async ({
         sendHandoffMessage,
         handoffMessage,
         knowledgeBase,
-        resetOnClose
+        resetOnClose,
+        finishKeywords,
+        restartKeywords,
+        restartMessage,
+        inactivityMessage,
+        inactivityMinutes,
+        promptUrl,
+        knowledgeBaseUrl
     } = promptData;
 
+    let finalPrompt = prompt;
+    let finalKnowledgeBase = knowledgeBase;
+    if ((!finalPrompt || !finalPrompt.trim()) && promptUrl) {
+        const fetched = await fetchExternalText(promptUrl, true);
+        if (fetched) finalPrompt = fetched;
+    }
+    if ((!finalKnowledgeBase || !finalKnowledgeBase.trim()) && knowledgeBaseUrl) {
+        const fetchedKb = await fetchExternalText(knowledgeBaseUrl, true);
+        if (fetchedKb) finalKnowledgeBase = fetchedKb;
+    }
+
     try {
-        await promptSchema.validate({ name, apiKey, prompt, maxTokens, temperature, promptTokens, completionTokens, totalTokens, queueId, maxMessages });
+        await promptSchema.validate({ name, apiKey, prompt: finalPrompt, maxTokens, temperature, promptTokens, completionTokens, totalTokens, queueId: queueId ? Number(queueId) : null, maxMessages });
     } catch (err: any) {
         throw new AppError(err?.message || "Datos inválidos en el formulario del Prompt.");
     }
@@ -85,7 +111,7 @@ const UpdatePromptService = async ({
     await promptTable.update({
         name,
         apiKey: (apiKey || "").trim(),
-        prompt,
+        prompt: finalPrompt,
         maxTokens,
         temperature,
         promptTokens,
@@ -103,8 +129,16 @@ const UpdatePromptService = async ({
         welcomeMessage,
         sendHandoffMessage: Boolean(sendHandoffMessage),
         handoffMessage,
-        knowledgeBase,
-        resetOnClose: resetOnClose !== undefined ? Boolean(resetOnClose) : true
+        knowledgeBase: finalKnowledgeBase,
+        resetOnClose: resetOnClose !== undefined ? Boolean(resetOnClose) : true,
+        finishKeywords,
+        restartKeywords,
+        restartMessage,
+        inactivityMessage,
+        inactivityMinutes: Math.max(0, Number(inactivityMinutes) || 0),
+        promptUrl: (promptUrl || "").trim() || null,
+        knowledgeBaseUrl: (knowledgeBaseUrl || "").trim() || null,
+        ...(promptUrl || knowledgeBaseUrl ? { lastSyncedAt: new Date() } : {})
     });
     await promptTable.reload();
     return promptTable;

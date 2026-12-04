@@ -174,6 +174,13 @@ class Ticket extends Model<Ticket> {
 
   @Column
   aiResetAt: Date;
+
+  @Default(false)
+  @Column
+  aiInactivityNotified: boolean;
+
+  @Column
+  aiInactivityNotifiedAt: Date;
 }
 
 export default Ticket;

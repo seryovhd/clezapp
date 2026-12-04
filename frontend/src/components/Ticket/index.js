@@ -27,6 +27,7 @@ import { getInitials } from "../../helpers/getInitials";
 import { generateColor } from "../../helpers/colorGenerator";
 import ContactDrawer from "../ContactDrawer";
 import MessageInput from "../MessageInputCustom/";
+import TicketBotBanners from "../TicketBotBanners";
 import MessagesList, { getTicketMessagesCache } from "../MessagesList";
 import { TagsContainer } from "../TagsContainer";
 import TicketActionButtons from "../TicketActionButtonsCustom";
@@ -86,6 +87,11 @@ const useStyles = makeStyles((theme) => ({
     backgroundColor: theme.palette.tabHeaderBackground || (theme.palette.type === "dark" ? "#202c33" : "#f0f2f5"),
     borderBottom: theme.palette.divider ? `1px solid ${theme.palette.divider}` : "1px solid rgba(0, 0, 0, 0.12)",
     gap: 8,
+    [theme.breakpoints.down("xs")]: {
+      minHeight: 40,
+      padding: "2px 6px",
+      gap: 4,
+    },
   },
 
   compactContactInfo: {
@@ -99,6 +105,10 @@ const useStyles = makeStyles((theme) => ({
     borderRadius: 6,
     padding: "2px 6px",
     transition: "background-color 0.15s ease",
+    [theme.breakpoints.down("xs")]: {
+      padding: "2px 3px",
+      minWidth: 72,
+    },
     "&:hover": {
       backgroundColor: theme.palette.type === "dark" ? "rgba(255, 255, 255, 0.05)" : "rgba(0, 0, 0, 0.04)",
     },
@@ -114,12 +124,19 @@ const useStyles = makeStyles((theme) => ({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
+    [theme.breakpoints.down("xs")]: {
+      fontSize: "0.75rem",
+      gap: 3,
+    },
   },
 
   compactTicketId: {
     color: theme.palette.type === "dark" ? "#8696a0" : "#667781",
     fontWeight: 500,
     fontSize: "0.82rem",
+    [theme.breakpoints.down("xs")]: {
+      fontSize: "0.7rem",
+    },
   },
 
   compactAssignee: {
@@ -128,6 +145,9 @@ const useStyles = makeStyles((theme) => ({
     fontWeight: "normal",
     marginLeft: 4,
     whiteSpace: "nowrap",
+    [theme.breakpoints.down("xs")]: {
+      display: "none",
+    },
   },
 
   compactActions: {
@@ -142,6 +162,12 @@ const useStyles = makeStyles((theme) => ({
     position: "relative",
     height: 0,
     zIndex: 25,
+    [theme.breakpoints.down("xs")]: {
+      height: 14,
+      alignItems: "center",
+      backgroundColor: theme.palette.type === "dark" ? "#111b21" : "#f8fafc",
+      borderBottom: theme.palette.divider ? `1px solid ${theme.palette.divider}` : "1px solid rgba(0, 0, 0, 0.08)",
+    },
   },
 
   slidingTab: {
@@ -160,17 +186,30 @@ const useStyles = makeStyles((theme) => ({
     boxShadow: "0 2px 6px rgba(0,0,0,0.12)",
     transition: "all 0.2s cubic-bezier(0.4, 0, 0.2, 1)",
     color: theme.palette.type === "dark" ? "#8696a0" : "#54656f",
+    [theme.breakpoints.down("xs")]: {
+      position: "static",
+      transform: "none",
+      width: 44,
+      height: 14,
+      boxShadow: "none",
+    },
     "&:hover": {
       backgroundColor: theme.palette.type === "dark" ? "#2a3942" : "#f1f5f9",
       color: theme.palette.type === "dark" ? "#00a884" : "#008069",
       transform: "translateY(-50%) scale(1.1)",
       boxShadow: "0 3px 8px rgba(0,0,0,0.18)",
+      [theme.breakpoints.down("xs")]: {
+        transform: "none",
+      },
     },
   },
 
   slidingTabIcon: {
     fontSize: 18,
     lineHeight: 1,
+    [theme.breakpoints.down("xs")]: {
+      fontSize: 14,
+    },
   },
 }));
 
@@ -222,8 +261,6 @@ const Ticket = () => {
   const [ticket, setTicket] = useState({});
   const [hoursRemaining, setHoursRemaining] = useState(null);
   const [is24HoursExceeded, setIs24HoursExceeded] = useState(false);
-  const [ticketNotes, setTicketNotes] = useState([]);
-  const [reconnectingBot, setReconnectingBot] = useState(false);
   const [isHeaderExpanded, setIsHeaderExpanded] = useState(() => {
     const saved = localStorage.getItem("ticketHeaderExpanded");
     return saved !== null ? saved === "true" : true;
@@ -321,17 +358,6 @@ const Ticket = () => {
         setTicket(data);
         setCachedTicketData(ticketId, data, data.id || data.uuid);
 
-        if (data?.id && data?.contact?.id) {
-          api.get("/ticket-notes/list", {
-            params: { contactId: data.contact.id, ticketId: data.id },
-            signal: abortController.signal
-          }).then(res => {
-            if (isMounted && Array.isArray(res.data)) {
-              setTicketNotes(res.data);
-            }
-          }).catch(() => {});
-        }
-
         if (data.whatsapp?.type === "whatsapp_business" || data.whatsapp?.type === "facebook_messenger") {
           calculate24HourWindow(data.id);
         }
@@ -398,15 +424,6 @@ const Ticket = () => {
             return { ...prevState, ...data.contact };
           }
           return prevState;
-        });
-      }
-    });
-
-    socket.on(`company-${companyId}-ticketNote`, (data) => {
-      if (data?.action === "create" && data?.ticketNote && String(data.ticketId) === String(ticket?.id)) {
-        setTicketNotes(prev => {
-          if (prev.some(n => n.id === data.ticketNote.id)) return prev;
-          return [data.ticketNote, ...prev];
         });
       }
     });
@@ -654,81 +671,7 @@ const Ticket = () => {
             </Paper>
           ) : null;
         })()}
-        {ticket?.id && !ticket?.isGroup && ticket?.status !== "closed" && ticket?.botActive === false && (
-          <Paper
-            style={{
-              boxShadow: "none",
-              padding: "6px 14px",
-              backgroundColor: isDark ? "#33290e" : "#fff8e1",
-              borderBottom: `1px solid ${isDark ? "#66521b" : "#ffe082"}`,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 8,
-              flexShrink: 0,
-            }}
-          >
-            <Typography
-              variant="caption"
-              style={{
-                color: isDark ? "#ffd54f" : "#8d6e00",
-                fontWeight: 500,
-                fontSize: "0.78rem",
-              }}
-            >
-              👤 Atención Humana: El bot se ha retirado de este chat.
-            </Typography>
-            <Typography
-              variant="caption"
-              onClick={async () => {
-                if (reconnectingBot) return;
-                setReconnectingBot(true);
-                try {
-                  await api.put(`/tickets/${ticket.id}/bot-mode`, { botActive: true });
-                  toast.success("Bot reconectado en este chat.");
-                } catch (err) {
-                  toastError(err);
-                } finally {
-                  setReconnectingBot(false);
-                }
-              }}
-              style={{
-                color: isDark ? "#64b5f6" : "#0284c7",
-                fontWeight: 600,
-                fontSize: "0.78rem",
-                cursor: reconnectingBot ? "wait" : "pointer",
-                textDecoration: "underline",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {reconnectingBot ? "Reconectando..." : "Reconectar Bot"}
-            </Typography>
-          </Paper>
-        )}
-        {ticketNotes.length > 0 && (
-          <Paper
-            style={{
-              boxShadow: "none",
-              padding: "6px 14px",
-              backgroundColor: isDark ? "#2d2614" : "#fefce8",
-              borderBottom: `1px solid ${isDark ? "#5c4d21" : "#fde68a"}`,
-              display: "flex",
-              flexDirection: "column",
-              gap: 4,
-              maxHeight: 92,
-              overflowY: "auto",
-              flexShrink: 0,
-            }}
-          >
-            {ticketNotes.slice(0, 3).map((n) => (
-              <Box key={n.id} display="flex" alignItems="center" justifyContent="space-between" style={{ gap: 8 }}>
-                <Typography variant="caption" style={{ color: isDark ? "#fde68a" : "#78350f", fontSize: "0.76rem" }}>
-                  <strong>🔒 Nota Interna {n.user?.name ? `• ${n.user.name}` : ""}:</strong> {n.note}
-                </Typography>
-              </Box>
-            ))}
-          </Paper>
-        )}
+        <TicketBotBanners ticket={ticket} onTicketUpdated={(updated) => setTicket(updated)} />
         <ReplyMessageProvider>{renderMessagesList()}</ReplyMessageProvider>
       </Paper>
       <ContactDrawer

@@ -93,6 +93,37 @@ class Prompt extends Model<Prompt> {
   @Column({ defaultValue: true })
   resetOnClose: boolean;
 
+  @AllowNull(true)
+  @Column
+  finishKeywords: string;
+
+  @AllowNull(true)
+  @Column
+  restartKeywords: string;
+
+  @AllowNull(true)
+  @Column
+  restartMessage: string;
+
+  @AllowNull(true)
+  @Column
+  inactivityMessage: string;
+
+  @Column({ defaultValue: 0 })
+  inactivityMinutes: number;
+
+  @AllowNull(true)
+  @Column
+  promptUrl: string;
+
+  @AllowNull(true)
+  @Column
+  knowledgeBaseUrl: string;
+
+  @AllowNull(true)
+  @Column
+  lastSyncedAt: Date;
+
   @AllowNull
   @ForeignKey(() => Queue)
   @Column

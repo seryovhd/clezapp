@@ -8,7 +8,7 @@ import UpdatePromptService from "../services/PromptServices/UpdatePromptService"
 import Whatsapp from "../models/Whatsapp";
 import { verify } from "jsonwebtoken";
 import authConfig from "../config/auth";
-import { testAIConnection } from "../services/IntegrationsServices/AIService";
+import { testAIConnection, syncPromptFromUrls } from "../services/IntegrationsServices/AIService";
 
 interface TokenPayload {
   id: string;
@@ -62,7 +62,14 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     sendHandoffMessage,
     handoffMessage,
     knowledgeBase,
-    resetOnClose
+    resetOnClose,
+    finishKeywords,
+    restartKeywords,
+    restartMessage,
+    inactivityMessage,
+    inactivityMinutes,
+    promptUrl,
+    knowledgeBaseUrl
   } = req.body;
   const promptTable = await CreatePromptService({
     name,
@@ -87,7 +94,14 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     sendHandoffMessage,
     handoffMessage,
     knowledgeBase,
-    resetOnClose
+    resetOnClose,
+    finishKeywords,
+    restartKeywords,
+    restartMessage,
+    inactivityMessage,
+    inactivityMinutes,
+    promptUrl,
+    knowledgeBaseUrl
   });
 
   const io = getIO();
@@ -176,6 +190,50 @@ export const testConnection = async (req: Request, res: Response): Promise<Respo
       err?.message ||
       "Error conectando con el proveedor de IA";
     return res.status(400).json({ ok: false, error: errMsg, message: errMsg });
+  }
+};
+
+export const syncFromUrl = async (req: Request, res: Response): Promise<Response> => {
+  const { promptId, promptUrl, knowledgeBaseUrl } = req.body;
+  const authHeader = req.headers.authorization;
+  const [, token] = authHeader.split(" ");
+  const decoded = verify(token, authConfig.secret);
+  const { companyId } = decoded as TokenPayload;
+
+  if (!promptUrl && !knowledgeBaseUrl) {
+    return res.status(400).json({ ok: false, error: "Ingresa al menos una URL (.md o .txt) para sincronizar." });
+  }
+
+  try {
+    let promptRecord = null;
+    if (promptId) {
+      promptRecord = await ShowPromptService({ promptId, companyId });
+    }
+    const result = await syncPromptFromUrls(
+      promptRecord,
+      { promptUrl, knowledgeBaseUrl },
+      true
+    );
+
+    if (
+      (promptUrl && !result.prompt) ||
+      (knowledgeBaseUrl && !result.knowledgeBase)
+    ) {
+      return res.status(400).json({
+        ok: false,
+        error: "No se pudo leer el contenido de alguna de las URLs. Verifica que el enlace sea público (raw .md o .txt)."
+      });
+    }
+
+    return res.status(200).json({
+      ok: true,
+      prompt: result.prompt,
+      knowledgeBase: result.knowledgeBase,
+      syncedAt: result.syncedAt
+    });
+  } catch (err: any) {
+    const errMsg = err?.message || "Error sincronizando URL externa.";
+    return res.status(400).json({ ok: false, error: errMsg });
   }
 };
 

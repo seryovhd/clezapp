@@ -81,7 +81,9 @@ const FindOrCreateTicketService = async (
         unreadMessages,
         botActive: true,
         aiWelcomeSent: false,
-        aiResetAt: reopenAiResetAt
+        aiResetAt: reopenAiResetAt,
+        aiInactivityNotified: false,
+        aiInactivityNotifiedAt: null
       });
       console.log("🔄 Ticket reabierto con agente recordado:", ticket.userId);
     } else {
@@ -93,7 +95,9 @@ const FindOrCreateTicketService = async (
         promptId: null,
         botActive: true,
         aiWelcomeSent: false,
-        aiResetAt: reopenAiResetAt
+        aiResetAt: reopenAiResetAt,
+        aiInactivityNotified: false,
+        aiInactivityNotifiedAt: null
       });
       console.log("🔄 Ticket reabierto como pending (sin agente asignado)");
     }

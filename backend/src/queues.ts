@@ -27,6 +27,7 @@ import Whatsapp from "./models/Whatsapp";
 import ShowFileService from "./services/FileServices/ShowService";
 import SendWhatsAppMedia, { getMessageOptions } from "./services/WbotServices/SendWhatsAppMedia";
 import { ClosedAllOpenTickets } from "./services/WbotServices/wbotClosedTickets";
+import { processAIInactivityForCompany } from "./services/IntegrationsServices/AIService";
 import FindOrCreateTicketService from "./services/TicketServices/FindOrCreateTicketService";
 const fs = require('fs');
 const mime = require('mime-types');
@@ -216,6 +217,12 @@ async function handleCloseTicketsAutomatic() {
         Sentry.captureException(e);
         logger.error("❌ CLOSEDALLOPENTICKETS -> VERIFY: ERROR", e.message);
         throw e;
+      }
+
+      try {
+        await processAIInactivityForCompany(c.id);
+      } catch (eAi: any) {
+        logger.error("❌ AI INACTIVITY CHECK -> ERROR:", eAi?.message || eAi);
       }
 
     });

@@ -604,7 +604,20 @@ const typebotListener = async ({
 
         if (!status || !sessionId) return;
 
-        if (body !== typebotKeywordFinish && body !== typebotKeywordRestart) {
+        const matchesTypebotKeyword = (input: string, csv?: string): boolean => {
+            if (!input || !csv) return false;
+            const normalized = input.trim().toLowerCase();
+            return csv
+                .split(",")
+                .map(k => k.trim().toLowerCase())
+                .filter(Boolean)
+                .includes(normalized);
+        };
+
+        const isFinishKeyword = matchesTypebotKeyword(body, typebotKeywordFinish);
+        const isRestartKeyword = matchesTypebotKeyword(body, typebotKeywordRestart);
+
+        if (!isFinishKeyword && !isRestartKeyword) {
             let requestContinue: any;
             let messages: any[];
             let input: any;
@@ -811,7 +824,7 @@ const typebotListener = async ({
             }
         }
 
-        if (body === typebotKeywordRestart) {
+        if (isRestartKeyword) {
             await ticket.update({
                 isBot: true,
                 typebotSessionId: null
@@ -820,7 +833,7 @@ const typebotListener = async ({
             await sendAndSaveMessage(typebotRestartMessage || "Reiniciando...");
         }
 
-        if (body === typebotKeywordFinish) {
+        if (isFinishKeyword) {
             await UpdateTicketService({
                 ticketData: {
                     status: "closed",

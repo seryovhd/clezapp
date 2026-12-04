@@ -16,6 +16,7 @@ import MessagesList from "../MessagesList";
 import { ReplyMessageProvider } from "../../context/ReplyingMessage/ReplyingMessageContext";
 import TicketHeader from "../TicketHeader";
 import TicketInfo from "../TicketInfo";
+import TicketBotBanners from "../TicketBotBanners";
 import { SocketContext } from "../../context/Socket/SocketContext";
 
 const drawerWidth = 320;
@@ -285,6 +286,7 @@ export default function TicketMessagesDialog({ open, onClose, ticketId }) {
       open={open}
     >
       <TicketHeader loading={loading}>{renderTicketInfo()}</TicketHeader>
+      <TicketBotBanners ticket={ticket} onTicketUpdated={(updated) => setTicket(updated)} />
       <Box style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
         <ReplyMessageProvider>{renderMessagesList()}</ReplyMessageProvider>
       </Box>

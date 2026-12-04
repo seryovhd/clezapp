@@ -11,6 +11,8 @@ promptRoutes.post("/prompt", isAuth, PromptController.store);
 
 promptRoutes.post("/prompt/test", isAuth, PromptController.testConnection);
 
+promptRoutes.post("/prompt/sync-url", isAuth, PromptController.syncFromUrl);
+
 promptRoutes.get("/prompt/:promptId", isAuth, PromptController.show);
 
 promptRoutes.put("/prompt/:promptId", isAuth, PromptController.update);

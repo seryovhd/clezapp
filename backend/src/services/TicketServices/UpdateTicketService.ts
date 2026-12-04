@@ -4,6 +4,7 @@ import CheckContactOpenTickets from "../../helpers/CheckContactOpenTickets";
 import SetTicketMessagesAsRead from "../../helpers/SetTicketMessagesAsRead";
 import { getIO } from "../../libs/socket";
 import Ticket from "../../models/Ticket";
+import TicketNote from "../../models/TicketNote";
 import Setting from "../../models/Setting";
 import Queue from "../../models/Queue";
 import ShowTicketService from "./ShowTicketService";
@@ -18,6 +19,7 @@ import { isNil } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
 import { Op } from "sequelize";
 import AppError from "../../errors/AppError";
+import { switchTicketBotMode } from "../IntegrationsServices/AIService";
 
 
 interface TicketData {
@@ -164,6 +166,8 @@ const UpdateTicketService = async ({
         flowWebhook: false
       });
 
+      await TicketNote.destroy({ where: { ticketId: ticket.id } });
+
       ticketTraking.finishedAt = moment().toDate();
       ticketTraking.whatsappId = ticket.whatsappId;
       ticketTraking.userId = ticket.userId;
@@ -246,6 +250,8 @@ por favor, espera, ¡te atenderemos en breve!`;
             botActive: true,
             aiWelcomeSent: false,
             aiResetAt: new Date(),
+            aiInactivityNotified: false,
+            aiInactivityNotifiedAt: null,
             promptId: null
           }
         : {})
@@ -260,6 +266,29 @@ por favor, espera, ¡te atenderemos en breve!`;
         startedAt: null,
         userId: null
       });
+
+      // Al devolver un ticket de Atendiendo a Esperando, reactivar Bot IA o Typebot según corresponda
+      if (oldStatus === "open" && !ticket.isGroup && !ticket.contact?.disableBot) {
+        const queueObj = ticket.queueId ? await Queue.findByPk(ticket.queueId) : null;
+        const whatsappObj = ticket.whatsappId ? await Whatsapp.findByPk(ticket.whatsappId) : null;
+        const hasAiPrompt = Boolean(ticket.promptId || queueObj?.promptId);
+        const pendingBotUpdate: any = { botActive: true };
+
+        if (!hasAiPrompt) {
+          const integrationToRestore =
+            ticket.integrationId ||
+            queueObj?.integrationId ||
+            (!ticket.queueId ? whatsappObj?.integrationId : null) ||
+            null;
+          if (integrationToRestore) {
+            pendingBotUpdate.useIntegration = true;
+            pendingBotUpdate.integrationId = integrationToRestore;
+          }
+        }
+
+        await ticket.update(pendingBotUpdate);
+        await ticket.reload();
+      }
     }
 
     if (status === "open") {
@@ -270,6 +299,14 @@ por favor, espera, ¡te atenderemos en breve!`;
         whatsappId,
         userId: ticket.userId
       });
+
+      // Al aceptar un ticket (Esperando -> Atendiendo), desactivar Agente IA y pasar a Humano
+      if (oldStatus === "pending" && !ticket.isGroup && ticket.botActive !== false) {
+        await switchTicketBotMode({
+          ticket,
+          botActive: false
+        });
+      }
     }
 
     await ticketTraking.save();

@@ -72,9 +72,13 @@ const PromptSchema = Yup.object().shape({
       .max(100, "¡Muy largo!")
       .required("Obligatorio"),
       
-    prompt: Yup.string()
-      .min(50, "¡Muy corto!")
-      .required("Describe el entrenamiento para la Inteligencia Artificial"),
+    prompt: Yup.string().when("promptUrl", {
+      is: (val) => !val || !val.trim(),
+      then: Yup.string()
+        .min(10, "¡Muy corto!")
+        .required("Describe el entrenamiento para la Inteligencia Artificial"),
+      otherwise: Yup.string().nullable()
+    }),
   
     voice: Yup.string()
       .required("Indica el modo de Voz"),
@@ -89,7 +93,7 @@ const PromptSchema = Yup.object().shape({
       .required("Indica la clave API"),
   
     queueId: Yup.number()
-      .required("Indica la cola"),
+      .nullable(),
   
     max_messages: Yup.number()
       .required("Indica el número máximo de mensajes")
@@ -128,6 +132,7 @@ const PromptModal = ({ open, onClose, promptId }) => {
     const [selectedVoice, setSelectedVoice] = useState("texto");
     const [showApiKey, setShowApiKey] = useState(false);
     const [testingConnection, setTestingConnection] = useState(false);
+    const [syncingUrls, setSyncingUrls] = useState(false);
 
     const handleToggleApiKey = () => {
         setShowApiKey(!showApiKey);
@@ -152,7 +157,14 @@ const PromptModal = ({ open, onClose, promptId }) => {
         welcomeMessage: "",
         sendHandoffMessage: false,
         handoffMessage: "",
-        resetOnClose: true
+        resetOnClose: true,
+        finishKeywords: "",
+        restartKeywords: "",
+        restartMessage: "",
+        inactivityMessage: "",
+        inactivityMinutes: 0,
+        promptUrl: "",
+        knowledgeBaseUrl: ""
     };
 
     const [prompt, setPrompt] = useState(initialState);
@@ -172,7 +184,16 @@ const PromptModal = ({ open, onClose, promptId }) => {
                         provider: data.provider || "openai",
                         model: data.model || (AI_MODELS_BY_PROVIDER[data.provider || "openai"]?.[0]?.value || "gpt-4o-mini"),
                         sendWelcomeMessage: Boolean(data.sendWelcomeMessage),
-                        sendHandoffMessage: Boolean(data.sendHandoffMessage)
+                        sendHandoffMessage: Boolean(data.sendHandoffMessage),
+                        resetOnClose: data.resetOnClose !== false,
+                        queueId: data.queueId || "",
+                        finishKeywords: data.finishKeywords || "",
+                        restartKeywords: data.restartKeywords || "",
+                        restartMessage: data.restartMessage || "",
+                        inactivityMessage: data.inactivityMessage || "",
+                        inactivityMinutes: data.inactivityMinutes ?? 0,
+                        promptUrl: data.promptUrl || "",
+                        knowledgeBaseUrl: data.knowledgeBaseUrl || ""
                     };
                 });
                 setSelectedVoice(data.voice || "texto");
@@ -204,6 +225,28 @@ const PromptModal = ({ open, onClose, promptId }) => {
         }
     };
 
+    const handleSyncFromUrls = async (values, setFieldValue) => {
+        if (!values.promptUrl && !values.knowledgeBaseUrl) {
+            toast.warn("Ingresa al menos una URL (.md o .txt) para sincronizar.");
+            return;
+        }
+        setSyncingUrls(true);
+        try {
+            const { data } = await api.post("/prompt/sync-url", {
+                promptId,
+                promptUrl: values.promptUrl,
+                knowledgeBaseUrl: values.knowledgeBaseUrl
+            });
+            if (data?.prompt) setFieldValue("prompt", data.prompt);
+            if (data?.knowledgeBase !== undefined) setFieldValue("knowledgeBase", data.knowledgeBase || "");
+            toast.success("Contenido sincronizado desde URL externa.");
+        } catch (err) {
+            toastError(err);
+        } finally {
+            setSyncingUrls(false);
+        }
+    };
+
     const handleClose = () => {
         setPrompt(initialState);
         setSelectedVoice("texto");
@@ -215,11 +258,12 @@ const PromptModal = ({ open, onClose, promptId }) => {
     };
 
     const handleSavePrompt = async values => {
-        const promptData = { ...values, voice: selectedVoice };
-        if (!values.queueId) {
-            toastError("Informe o setor");
-            return;
-        }
+        const promptData = {
+            ...values,
+            voice: selectedVoice,
+            queueId: values.queueId ? Number(values.queueId) : null,
+            inactivityMinutes: Math.max(0, Number(values.inactivityMinutes) || 0)
+        };
         try {
             if (promptId) {
                 await api.put(`/prompt/${promptId}`, promptData);
@@ -369,6 +413,41 @@ const PromptModal = ({ open, onClose, promptId }) => {
                                     multiline={true}
                                 />
 
+                                <Box style={{ marginTop: 6, marginBottom: 4 }}>
+                                    <Typography variant="caption" color="textSecondary" style={{ display: "block", marginBottom: 4 }}>
+                                        Sincronización externa opcional (.md / .txt desde GitHub Raw o web — se actualiza automáticamente cada 5 min):
+                                    </Typography>
+                                    <Box display="flex" alignItems="center" style={{ gap: 8, flexWrap: "wrap" }}>
+                                        <Field
+                                            as={TextField}
+                                            label="URL externa del Prompt (.md / .txt)"
+                                            name="promptUrl"
+                                            placeholder="https://raw.githubusercontent.com/.../prompt.md"
+                                            variant="outlined"
+                                            margin="dense"
+                                            style={{ flex: "1 1 220px" }}
+                                        />
+                                        <Field
+                                            as={TextField}
+                                            label="URL externa de Base de conocimiento (.md / .txt)"
+                                            name="knowledgeBaseUrl"
+                                            placeholder="https://raw.githubusercontent.com/.../conocimiento.md"
+                                            variant="outlined"
+                                            margin="dense"
+                                            style={{ flex: "1 1 220px" }}
+                                        />
+                                        <Button
+                                            variant="outlined"
+                                            color="primary"
+                                            onClick={() => handleSyncFromUrls(values, setFieldValue)}
+                                            disabled={syncingUrls}
+                                            style={{ whiteSpace: "nowrap", height: 40, marginTop: 4 }}
+                                        >
+                                            {syncingUrls ? <CircularProgress size={18} /> : "Sincronizar ahora"}
+                                        </Button>
+                                    </Box>
+                                </Box>
+
                                 <Field
                                     as={TextField}
                                     label="Palabras clave o códigos de activación (opcional, separadas por coma)"
@@ -442,6 +521,66 @@ const PromptModal = ({ open, onClose, promptId }) => {
                                     }
                                     label="Reiniciar contexto de la IA desde cero cuando se cierre el ticket"
                                 />
+
+                                <Divider style={{ margin: "12px 0" }} />
+                                <Typography variant="subtitle2" style={{ fontWeight: 600, marginBottom: 4 }}>
+                                    Control de Flujo e Inactividad (Agente IA)
+                                </Typography>
+                                <div className={classes.multFieldLine}>
+                                    <Field
+                                        as={TextField}
+                                        label="Palabras para finalizar ticket (separadas por coma)"
+                                        name="finishKeywords"
+                                        placeholder="salir, Salir, SALIR, finalizar"
+                                        variant="outlined"
+                                        margin="dense"
+                                        fullWidth
+                                    />
+                                    <Field
+                                        as={TextField}
+                                        label="Palabras para reiniciar flujo (separadas por coma)"
+                                        name="restartKeywords"
+                                        placeholder="REINICIAR, reiniciar"
+                                        variant="outlined"
+                                        margin="dense"
+                                        fullWidth
+                                    />
+                                </div>
+                                <Field
+                                    as={TextField}
+                                    label="Mensaje al reiniciar la conversación"
+                                    name="restartMessage"
+                                    placeholder="Se está reiniciando el Agente IA para volver a iniciar."
+                                    variant="outlined"
+                                    margin="dense"
+                                    fullWidth
+                                    rows={2}
+                                    multiline={true}
+                                />
+                                <div className={classes.multFieldLine}>
+                                    <Field
+                                        as={TextField}
+                                        label="Mensaje por inactividad (aviso previo)"
+                                        name="inactivityMessage"
+                                        placeholder="En 5 minutos se cerrará la sesión si no hay actividad."
+                                        variant="outlined"
+                                        margin="dense"
+                                        fullWidth
+                                        rows={2}
+                                        multiline={true}
+                                    />
+                                    <Field
+                                        as={TextField}
+                                        label="Tiempo de cierre automático (minutos, 0 = desactivado)"
+                                        name="inactivityMinutes"
+                                        type="number"
+                                        inputProps={{ min: 0 }}
+                                        variant="outlined"
+                                        margin="dense"
+                                        style={{ maxWidth: 260 }}
+                                        fullWidth
+                                    />
+                                </div>
 
                                 <Divider style={{ margin: "12px 0" }} />
                                 <QueueSelectSingle />

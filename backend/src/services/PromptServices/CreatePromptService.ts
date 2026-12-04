@@ -2,6 +2,7 @@ import * as Yup from "yup";
 import AppError from "../../errors/AppError";
 import Prompt from "../../models/Prompt";
 import ShowPromptService from "./ShowPromptService";
+import { fetchExternalText } from "../IntegrationsServices/AIService";
 
 interface PromptData {
     name: string;
@@ -27,16 +28,32 @@ interface PromptData {
     handoffMessage?: string;
     knowledgeBase?: string;
     resetOnClose?: boolean;
+    finishKeywords?: string;
+    restartKeywords?: string;
+    restartMessage?: string;
+    inactivityMessage?: string;
+    inactivityMinutes?: number;
+    promptUrl?: string;
+    knowledgeBaseUrl?: string;
 }
 
 const CreatePromptService = async (promptData: PromptData): Promise<Prompt> => {
-    const { name, apiKey, prompt, queueId, maxMessages, companyId } = promptData;
+    let { name, apiKey, prompt, queueId, maxMessages, companyId, knowledgeBase, promptUrl, knowledgeBaseUrl } = promptData;
+
+    if ((!prompt || !prompt.trim()) && promptUrl) {
+        const fetched = await fetchExternalText(promptUrl, true);
+        if (fetched) prompt = fetched;
+    }
+    if ((!knowledgeBase || !knowledgeBase.trim()) && knowledgeBaseUrl) {
+        const fetchedKb = await fetchExternalText(knowledgeBaseUrl, true);
+        if (fetchedKb) knowledgeBase = fetchedKb;
+    }
 
     const promptSchema = Yup.object().shape({
         name: Yup.string().required("El nombre del Prompt es obligatorio."),
         prompt: Yup.string().required("Debes escribir las instrucciones en el campo Prompt."),
         apiKey: Yup.string().required("La API Key es obligatoria."),
-        queueId: Yup.number().required("Debes seleccionar una Fila/Cola."),
+        queueId: Yup.number().nullable(),
         maxMessages: Yup.number().required("El máximo de mensajes es obligatorio."),
         companyId: Yup.number().required("ERR_PROMPT_companyId_INVALID")
     });
@@ -49,13 +66,20 @@ const CreatePromptService = async (promptData: PromptData): Promise<Prompt> => {
 
     let promptTable = await Prompt.create({
         ...promptData,
+        prompt,
+        knowledgeBase,
+        promptUrl: (promptUrl || "").trim() || null,
+        knowledgeBaseUrl: (knowledgeBaseUrl || "").trim() || null,
+        lastSyncedAt: promptUrl || knowledgeBaseUrl ? new Date() : null,
         apiKey: (promptData.apiKey || "").trim(),
         voice: promptData.voice || "texto",
         provider: promptData.provider || "openai",
         model: promptData.model || "gpt-4o-mini",
+        queueId: queueId ? Number(queueId) : null,
         sendWelcomeMessage: Boolean(promptData.sendWelcomeMessage),
         sendHandoffMessage: Boolean(promptData.sendHandoffMessage),
-        resetOnClose: promptData.resetOnClose !== undefined ? Boolean(promptData.resetOnClose) : true
+        resetOnClose: promptData.resetOnClose !== undefined ? Boolean(promptData.resetOnClose) : true,
+        inactivityMinutes: Math.max(0, Number(promptData.inactivityMinutes) || 0)
     });
     promptTable = await ShowPromptService({ promptId: promptTable.id, companyId });
 

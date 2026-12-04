@@ -16,6 +16,7 @@ import { getIO } from "../../libs/socket";
 import { logger } from "../../utils/logger";
 import GetTicketWbot from "../../helpers/GetTicketWbot";
 import { getDestinationJid } from "../../helpers/ResolveLidHelper";
+import UpdateTicketService from "../TicketServices/UpdateTicketService";
 import {
   convertTextToSpeechAndSaveToFile,
   getBodyMessage,
@@ -48,7 +49,79 @@ export interface AIProviderConfig {
   sendHandoffMessage?: boolean;
   handoffMessage?: string;
   resetOnClose?: boolean;
+  finishKeywords?: string;
+  restartKeywords?: string;
+  restartMessage?: string;
+  inactivityMessage?: string;
+  inactivityMinutes?: number;
+  promptUrl?: string;
+  knowledgeBaseUrl?: string;
 }
+
+const EXTERNAL_SYNC_TTL_MS = 5 * 60 * 1000;
+const externalTextCache = new Map<string, { content: string; fetchedAt: number }>();
+
+export const fetchExternalText = async (url?: string | null, force = false): Promise<string | null> => {
+  const cleanUrl = (url || "").trim();
+  if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) return null;
+
+  const now = Date.now();
+  const cached = externalTextCache.get(cleanUrl);
+  if (!force && cached && now - cached.fetchedAt < EXTERNAL_SYNC_TTL_MS) {
+    return cached.content;
+  }
+
+  try {
+    const resp = await axios.get(cleanUrl, {
+      timeout: 7000,
+      responseType: "text",
+      transformResponse: [data => data],
+      headers: {
+        Accept: "text/plain, text/markdown, */*"
+      }
+    });
+    const text = typeof resp.data === "string" ? resp.data.trim() : String(resp.data || "").trim();
+    if (text) {
+      externalTextCache.set(cleanUrl, { content: text, fetchedAt: now });
+      return text;
+    }
+    return null;
+  } catch (err: any) {
+    logger.warn(`[AIService] No se pudo sincronizar URL externa (${cleanUrl}):`, err?.message || err);
+    return cached?.content || null;
+  }
+};
+
+export const syncPromptFromUrls = async (
+  promptRecord: Prompt | null,
+  overrides?: { promptUrl?: string; knowledgeBaseUrl?: string },
+  force = true
+): Promise<{ prompt?: string; knowledgeBase?: string; syncedAt: Date }> => {
+  const pUrl = overrides?.promptUrl !== undefined ? overrides.promptUrl : promptRecord?.promptUrl;
+  const kbUrl = overrides?.knowledgeBaseUrl !== undefined ? overrides.knowledgeBaseUrl : promptRecord?.knowledgeBaseUrl;
+
+  const [fetchedPrompt, fetchedKb] = await Promise.all([
+    fetchExternalText(pUrl, force),
+    fetchExternalText(kbUrl, force)
+  ]);
+
+  const now = new Date();
+  const finalPrompt = fetchedPrompt !== null ? fetchedPrompt : promptRecord?.prompt;
+  const finalKb = fetchedKb !== null ? fetchedKb : promptRecord?.knowledgeBase;
+
+  if (promptRecord && (fetchedPrompt !== null || fetchedKb !== null)) {
+    const updateData: any = { lastSyncedAt: now };
+    if (fetchedPrompt !== null) updateData.prompt = fetchedPrompt;
+    if (fetchedKb !== null) updateData.knowledgeBase = fetchedKb;
+    await promptRecord.update(updateData);
+  }
+
+  return {
+    prompt: finalPrompt,
+    knowledgeBase: finalKb,
+    syncedAt: now
+  };
+};
 
 const PROVIDER_ENDPOINTS: Record<string, { url: string; defaultModel: string }> = {
   openai: {
@@ -394,6 +467,78 @@ export const runAIAgent = async ({
 
   if (!userText || !userText.trim()) return;
 
+  const matchesKeywordList = (inputText: string, csv?: string): boolean => {
+    if (!csv) return false;
+    const normalized = inputText.trim().toLowerCase();
+    const list = csv
+      .split(",")
+      .map(k => k.trim().toLowerCase())
+      .filter(Boolean);
+    return list.includes(normalized);
+  };
+
+  // 1.1 Palabra clave para finalizar/cerrar el ticket (con despedida de la conexión si existe)
+  if (matchesKeywordList(userText, aiConfig.finishKeywords)) {
+    try {
+      await UpdateTicketService({
+        ticketData: {
+          status: "closed",
+          queueId: ticket.queueId,
+          userId: ticket.userId
+        },
+        ticketId: ticket.id,
+        companyId: ticket.companyId
+      });
+    } catch (errClose) {
+      logger.error("[AIService] Error cerrando ticket por palabra clave:", errClose);
+    }
+    return;
+  }
+
+  // 1.2 Palabra clave para reiniciar el flujo de la IA desde 0
+  if (matchesKeywordList(userText, aiConfig.restartKeywords)) {
+    try {
+      const now = new Date();
+      await ticket.update({
+        aiResetAt: now,
+        botActive: true,
+        aiWelcomeSent: false,
+        aiInactivityNotified: false,
+        aiInactivityNotifiedAt: null
+      });
+      ticket.aiResetAt = now;
+      ticket.botActive = true;
+      ticket.aiWelcomeSent = false;
+      ticket.aiInactivityNotified = false;
+      ticket.aiInactivityNotifiedAt = null;
+
+      if (aiConfig.restartMessage && aiConfig.restartMessage.trim()) {
+        const restartText = replaceVariables(aiConfig.restartMessage, contact);
+        await sendTextAndSave(wbot, targetJid, restartText, ticket, contact);
+      }
+
+      if (aiConfig.sendWelcomeMessage && aiConfig.welcomeMessage) {
+        const welcomeText = replaceVariables(aiConfig.welcomeMessage, contact);
+        await sendTextAndSave(wbot, targetJid, welcomeText, ticket, contact);
+        await ticket.update({ aiWelcomeSent: true });
+        ticket.aiWelcomeSent = true;
+      }
+    } catch (errRestart) {
+      logger.error("[AIService] Error reiniciando conversación IA:", errRestart);
+    }
+    return;
+  }
+
+  // Limpiar bandera de advertencia por inactividad al recibir actividad nueva del cliente
+  if (ticket.aiInactivityNotified) {
+    await ticket.update({
+      aiInactivityNotified: false,
+      aiInactivityNotifiedAt: null
+    });
+    ticket.aiInactivityNotified = false;
+    ticket.aiInactivityNotifiedAt = null;
+  }
+
   // 2. Regla 1B: Enviar mensaje personalizado de bienvenida en el primer mensaje dentro de la cola con IA
   if (aiConfig.sendWelcomeMessage && aiConfig.welcomeMessage && !ticket.aiWelcomeSent) {
     try {
@@ -422,21 +567,48 @@ export const runAIAgent = async ({
   const cleanContactName =
     contact.name && !/^\d+$/.test(contact.name) ? contact.name : "Cliente";
 
+  let effectivePrompt = aiConfig.prompt || "";
+  let effectiveKnowledgeBase = aiConfig.knowledgeBase || "";
+
+  if (aiConfig.promptUrl || aiConfig.knowledgeBaseUrl) {
+    const [syncedPrompt, syncedKb] = await Promise.all([
+      fetchExternalText(aiConfig.promptUrl, false),
+      fetchExternalText(aiConfig.knowledgeBaseUrl, false)
+    ]);
+    if (syncedPrompt !== null) effectivePrompt = syncedPrompt;
+    if (syncedKb !== null) effectiveKnowledgeBase = syncedKb;
+
+    if (aiConfig.id && (syncedPrompt !== null || syncedKb !== null)) {
+      const changedPrompt = syncedPrompt !== null && syncedPrompt !== aiConfig.prompt;
+      const changedKb = syncedKb !== null && syncedKb !== aiConfig.knowledgeBase;
+      if (changedPrompt || changedKb) {
+        Prompt.update(
+          {
+            ...(changedPrompt ? { prompt: syncedPrompt } : {}),
+            ...(changedKb ? { knowledgeBase: syncedKb } : {}),
+            lastSyncedAt: new Date()
+          },
+          { where: { id: aiConfig.id } }
+        ).catch(() => {});
+      }
+    }
+  }
+
   const systemParts = [
     `Eres un asistente virtual amable y profesional llamado ${aiConfig.name || "Asesor Virtual"}.`,
     `El cliente se llama ${cleanContactName}.`,
     `Responde de forma clara, natural y concisa en español (máximo aproximado ${aiConfig.maxTokens || 300} tokens).`,
-    aiConfig.prompt || ""
+    effectivePrompt
   ];
 
-  if (aiConfig.knowledgeBase && aiConfig.knowledgeBase.trim()) {
-    systemParts.push(`\n--- INFORMACIÓN DEL NEGOCIO / BASE DE CONOCIMIENTO ---\n${aiConfig.knowledgeBase.trim()}`);
+  if (effectiveKnowledgeBase && effectiveKnowledgeBase.trim()) {
+    systemParts.push(`\n--- INFORMACIÓN DEL NEGOCIO / BASE DE CONOCIMIENTO ---\n${effectiveKnowledgeBase.trim()}`);
   }
 
   systemParts.push(
     `\n--- REGLAS INTERNAS OCULTAS (EL CLIENTE NO LAS VE) ---\n` +
-      `- Si el cliente pide hablar con un asesor humano, desea concretar un pago/compra con un agente o no puedes resolver su problema, incluye al final de tu respuesta exactamente la etiqueta: [PASAR_HUMANO]\n` +
-      `- Si recopilaste datos importantes del cliente (producto, presupuesto, horario o resumen de problema), incluye al final una nota interna con el formato: [NOTA_INTERNA: resumen breve para el asesor]`
+      `- Si recopilaste datos importantes del cliente (producto, presupuesto, horario, comprobante o resumen de problema), incluye al final una nota interna breve con el formato: [NOTA_INTERNA: resumen directo]. NUNCA escribas la palabra "Cliente" ni el nombre del contacto al inicio; empieza directo con la acción o dato (ej: "Quiere Netflix (S/15)", "Pagó S/25 por Yape").\n` +
+      `- No desactives ni cierres la conversación por tu cuenta; sigue atendiendo al cliente hasta que un asesor humano acepte el ticket.`
   );
 
   const chatMessages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
@@ -495,7 +667,7 @@ export const runAIAgent = async ({
     while ((noteMatch = noteRegex.exec(aiReply)) !== null) {
       const noteContent = noteMatch[1]?.trim();
       if (noteContent) {
-        await createInternalNoteAndEmit(ticket, contact, `🤖 IA: ${noteContent}`, null);
+        await createInternalNoteAndEmit(ticket, contact, noteContent, null);
       }
     }
     aiReply = aiReply.replace(/\[NOTA_INTERNA:\s*[^\]]+\]/gi, "").trim();
@@ -532,15 +704,81 @@ export const runAIAgent = async ({
       }
     }
 
-    // 6. Si la IA decidió pasar a humano, ejecutar transición (mantiene misma cola y estado, y envía mensaje de salida si aplica)
-    if (shouldHandoff) {
-      await switchTicketBotMode({
-        ticket,
-        botActive: false,
-        wbot
-      });
-    }
+    // Nota: El Agente IA permanece activo en Esperando hasta que un asesor humano acepte el ticket (pase a Atendiendo).
   } catch (err: any) {
     logger.error(`[AIService] Error consultando proveedor ${providerKey} (${chosenModel}):`, err?.response?.data || err?.message || err);
+  }
+};
+
+export const processAIInactivityForCompany = async (companyId: number): Promise<void> => {
+  try {
+    const activeBotTickets = await Ticket.findAll({
+      where: {
+        companyId,
+        status: { [Op.in]: ["pending", "open"] },
+        botActive: true,
+        useIntegration: false,
+        integrationId: null,
+        isGroup: false
+      },
+      include: [
+        { model: Contact, as: "contact" },
+        { model: Whatsapp, as: "whatsapp" }
+      ]
+    });
+
+    if (!activeBotTickets.length) return;
+
+    const nowMs = Date.now();
+
+    for (const ticket of activeBotTickets) {
+      try {
+        if (!ticket.contact || ticket.contact.disableBot) continue;
+
+        const aiConfig = await resolvePromptForTicket(ticket);
+        const minutes = Number(aiConfig?.inactivityMinutes || 0);
+        if (!aiConfig || minutes <= 0) continue;
+
+        const thresholdMs = minutes * 60 * 1000;
+
+        if (!ticket.aiInactivityNotified) {
+          const lastMsg = await Message.findOne({
+            where: { ticketId: ticket.id },
+            order: [["createdAt", "DESC"]]
+          });
+          const lastActivityAt = lastMsg?.createdAt || ticket.updatedAt;
+          if (!lastActivityAt) continue;
+
+          if (nowMs - new Date(lastActivityAt).getTime() >= thresholdMs) {
+            if (aiConfig.inactivityMessage && aiConfig.inactivityMessage.trim()) {
+              const wbot = await GetTicketWbot(ticket);
+              const targetJid = await resolveTargetJid(ticket, ticket.contact);
+              const warnText = replaceVariables(aiConfig.inactivityMessage, ticket.contact);
+              await sendTextAndSave(wbot, targetJid, warnText, ticket, ticket.contact);
+            }
+            await ticket.update({
+              aiInactivityNotified: true,
+              aiInactivityNotifiedAt: new Date()
+            });
+          }
+        } else if (ticket.aiInactivityNotifiedAt) {
+          if (nowMs - new Date(ticket.aiInactivityNotifiedAt).getTime() >= thresholdMs) {
+            await UpdateTicketService({
+              ticketData: {
+                status: "closed",
+                queueId: ticket.queueId,
+                userId: ticket.userId
+              },
+              ticketId: ticket.id,
+              companyId
+            });
+          }
+        }
+      } catch (ticketErr) {
+        logger.warn(`[AIService] Error procesando inactividad en ticket ${ticket.id}:`, ticketErr);
+      }
+    }
+  } catch (err) {
+    logger.error(`[AIService] Error en processAIInactivityForCompany(${companyId}):`, err);
   }
 };

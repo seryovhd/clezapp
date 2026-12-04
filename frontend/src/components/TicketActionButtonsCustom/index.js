@@ -8,7 +8,8 @@ import {
 	Menu,
 	MenuItem,
 	ThemeProvider,
-	createTheme
+	createTheme,
+	useMediaQuery
 } from "@material-ui/core";
 import {
 	Replay,
@@ -45,13 +46,24 @@ const useStyles = makeStyles(theme => ({
 		"& > *": {
 			margin: theme.spacing(0.5),
 		},
+		[theme.breakpoints.down("xs")]: {
+			marginRight: 0,
+			"& > *": {
+				margin: 0,
+			},
+		},
 	},
 	resolverGroup: {
 		borderRadius: 16,
 	},
 	resolverButton: {
 		fontWeight: "bold",
-		textTransform: "uppercase"
+		textTransform: "uppercase",
+		[theme.breakpoints.down("xs")]: {
+			fontSize: "0.68rem",
+			padding: "3px 7px",
+			minWidth: 0,
+		},
 	},
 	deleteItem: {
 		color: "#f44336",
@@ -160,22 +172,25 @@ const TicketActionButtonsCustom = ({ ticket, handleClose }) => {
 	};
 
 	const theme = useTheme();
+	const isMobile = useMediaQuery(theme.breakpoints.down("xs"));
 	if (!ticket || !ticket.id) {
 		return null;
 	}
 	const isBotActive = ticket.botActive !== false;
 	return (
-		<div className={classes.actionButtons} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+		<div className={classes.actionButtons} style={{ display: "flex", alignItems: "center", gap: isMobile ? 4 : 6 }}>
 			{ticket.status !== "closed" && !ticket.isGroup && (
 				<ButtonGroup size="small" variant="outlined" style={{ borderRadius: 16, overflow: "hidden" }}>
 					<Button
 						onClick={() => !isBotActive && handleToggleBotMode(true)}
-						startIcon={<AndroidIcon style={{ fontSize: 16 }} />}
+						startIcon={<AndroidIcon style={{ fontSize: isMobile ? 13 : 16 }} />}
 						disabled={loading}
 						style={{
 							textTransform: "none",
 							fontWeight: isBotActive ? 700 : 500,
-							padding: "3px 10px",
+							fontSize: isMobile ? "0.68rem" : undefined,
+							minWidth: isMobile ? 0 : undefined,
+							padding: isMobile ? "2px 6px" : "3px 10px",
 							backgroundColor: isBotActive ? "#0ea5e9" : "transparent",
 							color: isBotActive ? "#fff" : (theme.palette.type === "dark" ? "#cbd5e1" : "#475569"),
 							borderColor: isBotActive ? "#0ea5e9" : undefined
@@ -185,12 +200,14 @@ const TicketActionButtonsCustom = ({ ticket, handleClose }) => {
 					</Button>
 					<Button
 						onClick={() => isBotActive && handleToggleBotMode(false)}
-						startIcon={<PersonIcon style={{ fontSize: 16 }} />}
+						startIcon={<PersonIcon style={{ fontSize: isMobile ? 13 : 16 }} />}
 						disabled={loading}
 						style={{
 							textTransform: "none",
 							fontWeight: !isBotActive ? 700 : 500,
-							padding: "3px 10px",
+							fontSize: isMobile ? "0.68rem" : undefined,
+							minWidth: isMobile ? 0 : undefined,
+							padding: isMobile ? "2px 6px" : "3px 10px",
 							backgroundColor: !isBotActive ? "#f59e0b" : "transparent",
 							color: !isBotActive ? "#fff" : (theme.palette.type === "dark" ? "#cbd5e1" : "#475569"),
 							borderColor: !isBotActive ? "#f59e0b" : undefined
