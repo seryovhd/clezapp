@@ -19,7 +19,7 @@ import { isNil } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
 import { Op } from "sequelize";
 import AppError from "../../errors/AppError";
-import { switchTicketBotMode } from "../IntegrationsServices/AIService";
+import { dispatchHandoffMessage } from "../IntegrationsServices/AIService";
 
 
 interface TicketData {
@@ -80,7 +80,8 @@ const UpdateTicketService = async ({
       whatsappId = ticket.whatsappId?.toString();
     }
 
-    await SetTicketMessagesAsRead(ticket);
+    // Marcar mensajes como leídos en segundo plano para no bloquear la respuesta al asesor
+    SetTicketMessagesAsRead(ticket).catch(() => {});
 
     const oldStatus = ticket.status;
     const oldUserId = ticket.user?.id;
@@ -232,19 +233,26 @@ por favor, espera, ¡te atenderemos en breve!`;
       status = "open";
       userId = null;
     }
+    const shouldSwitchToHumanOnAccept =
+      status === "open" &&
+      oldStatus === "pending" &&
+      !ticket.isGroup &&
+      ticket.botActive !== false;
+
     await ticket.update({
       status,
       queueId,
       userId,
       whatsappId,
-      chatbot: ticket.contact?.disableBot ? false : chatbot,
+      chatbot: ticket.contact?.disableBot || shouldSwitchToHumanOnAccept ? false : chatbot,
       queueOptionId: ticket.contact?.disableBot ? null : queueOptionId,
       promptId: ticket.contact?.disableBot ? null : promptId,
-      useIntegration: ticket.contact?.disableBot ? false : useIntegration,
+      useIntegration: ticket.contact?.disableBot || shouldSwitchToHumanOnAccept ? false : useIntegration,
       integrationId: ticket.contact?.disableBot ? null : integrationId,
       lastMessage: lastMessage !== null ? lastMessage : ticket.lastMessage,
       flowStopped: flowStopped !== undefined ? flowStopped : ticket.flowStopped,
       flowWebhook: flowWebhook !== undefined ? flowWebhook : ticket.flowWebhook,
+      ...(shouldSwitchToHumanOnAccept ? { botActive: false } : {}),
       ...(status === "closed"
         ? {
             botActive: true,
@@ -300,12 +308,9 @@ por favor, espera, ¡te atenderemos en breve!`;
         userId: ticket.userId
       });
 
-      // Al aceptar un ticket (Esperando -> Atendiendo), desactivar Agente IA y pasar a Humano
-      if (oldStatus === "pending" && !ticket.isGroup && ticket.botActive !== false) {
-        await switchTicketBotMode({
-          ticket,
-          botActive: false
-        });
+      // Al aceptar un ticket (Esperando -> Atendiendo), enviar mensaje de salida en segundo plano sin bloquear el UI
+      if (shouldSwitchToHumanOnAccept) {
+        dispatchHandoffMessage(ticket).catch(() => {});
       }
     }
 

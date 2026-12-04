@@ -252,6 +252,33 @@ export const createInternalNoteAndEmit = async (
   }
 };
 
+export const dispatchHandoffMessage = async (
+  ticket: Ticket,
+  wbot?: Session
+): Promise<void> => {
+  try {
+    const prompt = await resolvePromptForTicket(ticket);
+    if (prompt?.sendHandoffMessage && prompt.handoffMessage) {
+      const contact = ticket.contact || (await Contact.findByPk(ticket.contactId));
+      if (contact && !contact.isGroup) {
+        let activeWbot = wbot;
+        if (!activeWbot) {
+          try {
+            activeWbot = (await GetTicketWbot(ticket)) as Session;
+          } catch (e) {}
+        }
+        if (activeWbot) {
+          const targetJid = await resolveTargetJid(ticket, contact);
+          const handoffText = replaceVariables(prompt.handoffMessage, contact);
+          await sendTextAndSave(activeWbot, targetJid, handoffText, ticket, contact);
+        }
+      }
+    }
+  } catch (errHandoff) {
+    logger.warn("[AIService] No se pudo enviar mensaje de salida a humano:", errHandoff);
+  }
+};
+
 /**
  * Cambia el modo de atención del ticket entre Bot (botActive=true) y Humano (botActive=false).
  * Si pasa a Humano y el Prompt tiene sendHandoffMessage activo, envía el mensaje de salida personalizado.
@@ -270,27 +297,7 @@ export const switchTicketBotMode = async ({
   const wasBotActive = ticket.botActive !== false;
 
   if (!botActive && wasBotActive && !skipHandoffMessage) {
-    try {
-      const prompt = await resolvePromptForTicket(ticket);
-      if (prompt?.sendHandoffMessage && prompt.handoffMessage) {
-        const contact = ticket.contact || (await Contact.findByPk(ticket.contactId));
-        if (contact && !contact.isGroup) {
-          let activeWbot = wbot;
-          if (!activeWbot) {
-            try {
-              activeWbot = (await GetTicketWbot(ticket)) as Session;
-            } catch (e) {}
-          }
-          if (activeWbot) {
-            const targetJid = await resolveTargetJid(ticket, contact);
-            const handoffText = replaceVariables(prompt.handoffMessage, contact);
-            await sendTextAndSave(activeWbot, targetJid, handoffText, ticket, contact);
-          }
-        }
-      }
-    } catch (errHandoff) {
-      logger.warn("[AIService] No se pudo enviar mensaje de salida a humano:", errHandoff);
-    }
+    await dispatchHandoffMessage(ticket, wbot);
   }
 
   const updateFields: any = { botActive };
