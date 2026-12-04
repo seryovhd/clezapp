@@ -25,7 +25,7 @@ import { isArray } from "lodash";
 import api from "../services/api";
 import toastError from "../errors/toastError";
 import { makeStyles } from "@material-ui/core/styles";
-import { AttachFile, DeviceHubOutlined } from '@material-ui/icons';
+import { AttachFile, DeviceHubOutlined, Android as AndroidIcon } from '@material-ui/icons';
 import usePlans from "../hooks/usePlans";
 import Typography from "@material-ui/core/Typography";
 import useVersion from "../hooks/useVersion";
@@ -539,6 +539,12 @@ const MainListItems = (props) => {
                 collapsed={collapsed}
               />
             )}
+            <ListItemLink
+              to="/prompts"
+              primary="Agente IA (Prompts)"
+              icon={<AndroidIcon />}
+              collapsed={collapsed}
+            />
             <ListItemLink
               to="/users"
               primary={i18n.t("mainDrawer.listItems.users")}

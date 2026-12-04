@@ -50,7 +50,9 @@ const ListMessagesService = async ({
       "companyId",
       "contactId",
       "queueId",
-      "userId"
+      "userId",
+      "botActive",
+      "aiWelcomeSent"
     ],
     include: [
       {

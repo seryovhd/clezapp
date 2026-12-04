@@ -163,6 +163,17 @@ class Ticket extends Model<Ticket> {
   
     @Column(DataType.JSON)
     dataWebhook: {} | null;
+
+  @Default(true)
+  @Column
+  botActive: boolean;
+
+  @Default(false)
+  @Column
+  aiWelcomeSent: boolean;
+
+  @Column
+  aiResetAt: Date;
 }
 
 export default Ticket;

@@ -10,6 +10,7 @@ import ShowTicketService from "../services/TicketServices/ShowTicketService";
 import ListTicketsServiceReport from "../services/TicketServices/ListTicketsServiceReport";
 import UpdateTicketService from "../services/TicketServices/UpdateTicketService";
 import ListTicketsServiceKanban from "../services/TicketServices/ListTicketsServiceKanban";
+import { switchTicketBotMode } from "../services/IntegrationsServices/AIService";
 
 type IndexQuery = {
   searchParam: string;
@@ -358,5 +359,19 @@ export const closeAll = async (req: Request, res: Response): Promise<Response> =
   });
 
   return res.status(200).json();
+};
+
+export const updateBotMode = async (req: Request, res: Response): Promise<Response> => {
+  const { ticketId } = req.params;
+  const { botActive } = req.body;
+  const { companyId } = req.user;
+
+  const ticket = await ShowTicketService(ticketId, companyId);
+  const updatedTicket = await switchTicketBotMode({
+    ticket,
+    botActive: Boolean(botActive)
+  });
+
+  return res.status(200).json(updatedTicket);
 };
 

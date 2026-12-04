@@ -65,6 +65,34 @@ class Prompt extends Model<Prompt> {
   @Column
   voiceRegion:string;
 
+  @Column({ defaultValue: "openai" })
+  provider: string;
+
+  @AllowNull(true)
+  @Column
+  activationKeywords: string;
+
+  @Column({ defaultValue: false })
+  sendWelcomeMessage: boolean;
+
+  @AllowNull(true)
+  @Column
+  welcomeMessage: string;
+
+  @Column({ defaultValue: false })
+  sendHandoffMessage: boolean;
+
+  @AllowNull(true)
+  @Column
+  handoffMessage: string;
+
+  @AllowNull(true)
+  @Column
+  knowledgeBase: string;
+
+  @Column({ defaultValue: true })
+  resetOnClose: boolean;
+
   @AllowNull
   @ForeignKey(() => Queue)
   @Column

@@ -74,15 +74,26 @@ const FindOrCreateTicketService = async (
     where: { key: "rememberCustomerAgent", companyId }
   });
   if (ticket?.status === "closed") {
+    const reopenAiResetAt = ticket.aiResetAt || new Date();
     if (rememberAgentSetting?.value !== "disabled" && ticket.userId) {
-      await ticket.update({ status: "open", unreadMessages });
+      await ticket.update({
+        status: "open",
+        unreadMessages,
+        botActive: true,
+        aiWelcomeSent: false,
+        aiResetAt: reopenAiResetAt
+      });
       console.log("🔄 Ticket reabierto con agente recordado:", ticket.userId);
     } else {
       await ticket.update({
         status: "pending",
         unreadMessages,
         userId: null,
-        queueId: null
+        queueId: null,
+        promptId: null,
+        botActive: true,
+        aiWelcomeSent: false,
+        aiResetAt: reopenAiResetAt
       });
       console.log("🔄 Ticket reabierto como pending (sin agente asignado)");
     }

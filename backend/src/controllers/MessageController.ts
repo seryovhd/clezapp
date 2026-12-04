@@ -22,6 +22,7 @@ import SendWhatsAppMessage from "../services/WbotServices/SendWhatsAppMessage";
 import EditWhatsAppMessage from "../services/WbotServices/EditWhatsAppMessage";
 import CheckIsValidContact from "../services/WbotServices/CheckIsValidContact";
 import { NotificationService } from "../services/NotificationService";
+import { switchTicketBotMode } from "../services/IntegrationsServices/AIService";
 import crypto from "crypto";
 
 type IndexQuery = {
@@ -188,6 +189,15 @@ const handleWhatsAppMessage = async (
   if (isPrivate) {
     await sendPrivateMessage(ticket, body, quotedMsg, companyId);
     return;
+  }
+
+  // Regla 2B: Si el bot estaba activo y un asesor humano responde manualmente,
+  // pasar a modo Humano y enviar el mensaje personalizado de salida si está configurado.
+  if (!ticket.isGroup && ticket.botActive !== false) {
+    await switchTicketBotMode({
+      ticket,
+      botActive: false
+    }).catch(() => {});
   }
 
   if (medias) {

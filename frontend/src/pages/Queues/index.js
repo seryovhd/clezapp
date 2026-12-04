@@ -264,6 +264,9 @@ const Queues = () => {
         <Table size="small" className={classes.tableContainer}>
           <TableHead>
             <TableRow className={classes.tableHeadRow}>
+              <TableCell align="center" style={{ width: 90 }}>
+                Orden
+              </TableCell>
               <TableCell align="center">
                 {i18n.t("queues.table.name")}
               </TableCell>
@@ -285,6 +288,11 @@ const Queues = () => {
                 key={queue.id}
                 className={index % 2 !== 0 ? classes.rowZebra : classes.rowBase}
               >
+                <TableCell align="center">
+                  <Typography variant="body2" style={{ fontWeight: 700 }}>
+                    {queue.orderQueue || "—"}
+                  </Typography>
+                </TableCell>
                 <TableCell align="center">
                   <span className={classes.queueName}>{queue.name}</span>
                 </TableCell>
@@ -335,7 +343,7 @@ const Queues = () => {
                 </TableCell>
               </TableRow>
             ))}
-            {loading && <TableRowSkeleton columns={4} />}
+            {loading && <TableRowSkeleton columns={5} />}
           </TableBody>
         </Table>
       </Paper>

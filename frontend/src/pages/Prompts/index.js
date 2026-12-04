@@ -43,11 +43,13 @@ const useStyles = makeStyles((theme) => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  // Adicione um estilo para a box vermelha
-  redBox: {
-    backgroundColor: "#ffcccc", // Definindo a cor de fundo vermelha
-    padding: theme.spacing(2), // Adicionando um espaçamento interno
-    marginBottom: theme.spacing(2), // Adicionando margem inferior para separar do conteúdo abaixo
+  greenBox: {
+    backgroundColor: (theme.palette?.type || theme.mode) === "dark" ? "#064e3b" : "#ecfdf5",
+    color: (theme.palette?.type || theme.mode) === "dark" ? "#d1fae5" : "#065f46",
+    border: `1px solid ${(theme.palette?.type || theme.mode) === "dark" ? "#059669" : "#a7f3d0"}`,
+    borderRadius: 10,
+    padding: theme.spacing(2),
+    marginBottom: theme.spacing(2),
   },
 }));
 
@@ -189,24 +191,27 @@ const Prompts = () => {
 
   return (
     <MainContainer>
-      {/* Box vermelha com o aviso */}
-      <Paper className={classes.redBox} variant="outlined">
-          <Typography variant="body1">
-            <strong>Aviso importante:</strong> Para todos los usuarios de Whaticket que han notado una interrupción en el funcionamiento de OpenAI, nos gustaría aclarar que esto no es un error del sistema. OpenAI <strong>dejó de ofrecer crédito gratuito</strong> de $5 USD para nuevos registros, deberás recargar tu cuenta para continuar utilizando el servicio. Es importante tener en cuenta esta política para garantizar una experiencia fluida e ininterrumpida al utilizar OpenAI con Whaticket. Si notas que el servicio ha dejado de funcionar, verifica si tu crédito gratuito ha expirado y considera recargar tu cuenta si es necesario.
-          </Typography>
-           {/* Links úteis */}
-        <Typography variant="body1">
-          <br />
-          <strong>Links Utiles:</strong>
-          <br />
-          Uso: <a href="https://platform.openai.com/usage">https://platform.openai.com/usage</a>
-          <br />
-          Fatura: <a href="https://platform.openai.com/account/billing/overview">https://platform.openai.com/account/billing/overview</a>
-          <br />
-          API: <a href="https://platform.openai.com/api-keys">https://platform.openai.com/api-keys</a>
+      {/* Burbuja verde informativa de Clezapp PRO */}
+      <Paper className={classes.greenBox} variant="outlined">
+        <Typography variant="body2" style={{ lineHeight: 1.6 }}>
+          <strong>✨ Agente de IA Multi-Proveedor Clezapp PRO:</strong> Ahora puedes conectar tu asistente virtual con <strong>Google Gemini</strong> (con capa gratuita ideal para pruebas), <strong>Groq</strong>, <strong>DeepSeek</strong>, <strong>OpenAI</strong> u <strong>OpenRouter</strong>, configurar mensajes personalizados de bienvenida y salida hacia humano, y alternar el control <strong>Bot / Humano</strong> en vivo desde cada chat.
+        </Typography>
+        <Typography variant="body2" style={{ marginTop: 8, lineHeight: 1.6 }}>
+          <strong>🔑 Obtén tu API Key rápidamente:</strong>{" "}
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style={{ color: "inherit", fontWeight: 600 }}>
+            Google Gemini (Gratis)
+          </a>{" "}•{" "}
+          <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" style={{ color: "inherit", fontWeight: 600 }}>
+            Groq (Gratis)
+          </a>{" "}•{" "}
+          <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer" style={{ color: "inherit", fontWeight: 600 }}>
+            DeepSeek
+          </a>{" "}•{" "}
+          <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer" style={{ color: "inherit", fontWeight: 600 }}>
+            OpenAI
+          </a>
         </Typography>
       </Paper>
-      {/* Fim da box vermelha */}
 
       <ConfirmationModal
         title={

@@ -14,7 +14,17 @@ import DialogContent from "@material-ui/core/DialogContent";
 import DialogTitle from "@material-ui/core/DialogTitle";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import { i18n } from "../../translate/i18n";
-import { MenuItem, FormControl, InputLabel, Select } from "@material-ui/core";
+import {
+  MenuItem,
+  FormControl,
+  InputLabel,
+  Select,
+  FormControlLabel,
+  Switch,
+  Divider,
+  Typography,
+  Box
+} from "@material-ui/core";
 import { Visibility, VisibilityOff } from "@material-ui/icons";
 import { InputAdornment, IconButton } from "@material-ui/core";
 import QueueSelectSingle from "../../components/QueueSelectSingle";
@@ -86,10 +96,38 @@ const PromptSchema = Yup.object().shape({
   });
   
 
+const AI_MODELS_BY_PROVIDER = {
+    openai: [
+        { value: "gpt-4o-mini", label: "GPT-4o Mini (Rápido y económico)" },
+        { value: "gpt-4o", label: "GPT-4o (Avanzado)" },
+        { value: "gpt-3.5-turbo", label: "GPT-3.5 Turbo" }
+    ],
+    gemini: [
+        { value: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite (Recomendado / Gratis)" },
+        { value: "gemini-flash-latest", label: "Gemini Flash Latest (Auto-actualizable)" },
+        { value: "gemini-flash-lite-latest", label: "Gemini Flash Lite Latest" },
+        { value: "gemini-3-flash-preview", label: "Gemini 3 Flash Preview" },
+        { value: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro Preview" }
+    ],
+    deepseek: [
+        { value: "deepseek-chat", label: "DeepSeek Chat (Económico)" },
+        { value: "deepseek-reasoner", label: "DeepSeek Reasoner (R1)" }
+    ],
+    groq: [
+        { value: "llama-3.3-70b-versatile", label: "Llama 3.3 70B (Gratis / Ultra rápido)" },
+        { value: "llama-3.1-8b-instant", label: "Llama 3.1 8B Instant" }
+    ],
+    openrouter: [
+        { value: "meta-llama/llama-3.3-70b-instruct:free", label: "Llama 3.3 70B (:free)" },
+        { value: "google/gemini-2.0-flash-exp:free", label: "Gemini 2.0 Flash (:free)" }
+    ]
+};
+
 const PromptModal = ({ open, onClose, promptId }) => {
     const classes = useStyles();
     const [selectedVoice, setSelectedVoice] = useState("texto");
     const [showApiKey, setShowApiKey] = useState(false);
+    const [testingConnection, setTestingConnection] = useState(false);
 
     const handleToggleApiKey = () => {
         setShowApiKey(!showApiKey);
@@ -98,14 +136,23 @@ const PromptModal = ({ open, onClose, promptId }) => {
     const initialState = {
         name: "",
         prompt: "",
+        knowledgeBase: "",
+        activationKeywords: "",
+        provider: "gemini",
+        model: "gemini-3.5-flash-lite",
         voice: "texto",
         voiceKey: "",
         voiceRegion: "",
-        maxTokens: 100,
-        temperature: 1,
+        maxTokens: 350,
+        temperature: 0.7,
         apiKey: "",
         queueId: null,
-        maxMessages: 10
+        maxMessages: 10,
+        sendWelcomeMessage: false,
+        welcomeMessage: "",
+        sendHandoffMessage: false,
+        handoffMessage: "",
+        resetOnClose: true
     };
 
     const [prompt, setPrompt] = useState(initialState);
@@ -119,9 +166,16 @@ const PromptModal = ({ open, onClose, promptId }) => {
             try {
                 const { data } = await api.get(`/prompt/${promptId}`);
                 setPrompt(prevState => {
-                    return { ...prevState, ...data };
+                    return {
+                        ...prevState,
+                        ...data,
+                        provider: data.provider || "openai",
+                        model: data.model || (AI_MODELS_BY_PROVIDER[data.provider || "openai"]?.[0]?.value || "gpt-4o-mini"),
+                        sendWelcomeMessage: Boolean(data.sendWelcomeMessage),
+                        sendHandoffMessage: Boolean(data.sendHandoffMessage)
+                    };
                 });
-                setSelectedVoice(data.voice);
+                setSelectedVoice(data.voice || "texto");
             } catch (err) {
                 toastError(err);
             }
@@ -129,6 +183,26 @@ const PromptModal = ({ open, onClose, promptId }) => {
 
         fetchPrompt();
     }, [promptId, open]);
+
+    const handleTestConnection = async (values) => {
+        if (!values.apiKey) {
+            toast.warn("Ingresa primero la API Key para probar la conexión.");
+            return;
+        }
+        setTestingConnection(true);
+        try {
+            const { data } = await api.post("/prompt/test", {
+                provider: values.provider,
+                model: values.model,
+                apiKey: values.apiKey
+            });
+            toast.success(data?.message || "Conexión exitosa con la IA");
+        } catch (err) {
+            toastError(err);
+        } finally {
+            setTestingConnection(false);
+        }
+    };
 
     const handleClose = () => {
         setPrompt(initialState);
@@ -183,7 +257,7 @@ const PromptModal = ({ open, onClose, promptId }) => {
                         }, 400);
                     }}
                 >
-                    {({ touched, errors, isSubmitting, values }) => (
+                    {({ touched, errors, isSubmitting, values, setFieldValue }) => (
                         <Form style={{ width: "100%" }}>
                             <DialogContent dividers>
                                 <Field
@@ -196,28 +270,80 @@ const PromptModal = ({ open, onClose, promptId }) => {
                                     margin="dense"
                                     fullWidth
                                 />
-                                <FormControl fullWidth margin="dense" variant="outlined">
-                                    <Field
-                                        as={TextField}
-                                        label={i18n.t("promptModal.form.apikey")}
-                                        name="apiKey"
-                                        type={showApiKey ? 'text' : 'password'}
-                                        error={touched.apiKey && Boolean(errors.apiKey)}
-                                        helperText={touched.apiKey && errors.apiKey}
+
+                                <div className={classes.multFieldLine}>
+                                    <FormControl fullWidth margin="dense" variant="outlined">
+                                        <InputLabel>Proveedor de IA</InputLabel>
+                                        <Select
+                                            label="Proveedor de IA"
+                                            name="provider"
+                                            value={values.provider || "gemini"}
+                                            onChange={(e) => {
+                                                const newProv = e.target.value;
+                                                setFieldValue("provider", newProv);
+                                                const firstModel = AI_MODELS_BY_PROVIDER[newProv]?.[0]?.value || "";
+                                                setFieldValue("model", firstModel);
+                                            }}
+                                        >
+                                            <MenuItem value="gemini">Google Gemini (Free Tier disponible)</MenuItem>
+                                            <MenuItem value="openai">OpenAI (ChatGPT)</MenuItem>
+                                            <MenuItem value="deepseek">DeepSeek</MenuItem>
+                                            <MenuItem value="groq">Groq (Llama 3 Gratis / Rápido)</MenuItem>
+                                            <MenuItem value="openrouter">OpenRouter</MenuItem>
+                                        </Select>
+                                    </FormControl>
+
+                                    <FormControl fullWidth margin="dense" variant="outlined">
+                                        <InputLabel>Modelo</InputLabel>
+                                        <Select
+                                            label="Modelo"
+                                            name="model"
+                                            value={values.model || ""}
+                                            onChange={(e) => setFieldValue("model", e.target.value)}
+                                        >
+                                            {(AI_MODELS_BY_PROVIDER[values.provider || "openai"] || []).map((m) => (
+                                                <MenuItem key={m.value} value={m.value}>
+                                                    {m.label}
+                                                </MenuItem>
+                                            ))}
+                                        </Select>
+                                    </FormControl>
+                                </div>
+
+                                <Box display="flex" alignItems="center" style={{ gap: 8 }}>
+                                    <FormControl fullWidth margin="dense" variant="outlined">
+                                        <Field
+                                            as={TextField}
+                                            label={i18n.t("promptModal.form.apikey")}
+                                            name="apiKey"
+                                            type={showApiKey ? 'text' : 'password'}
+                                            error={touched.apiKey && Boolean(errors.apiKey)}
+                                            helperText={touched.apiKey && errors.apiKey}
+                                            variant="outlined"
+                                            margin="dense"
+                                            fullWidth
+                                            InputProps={{
+                                                endAdornment: (
+                                                    <InputAdornment position="end">
+                                                        <IconButton onClick={handleToggleApiKey}>
+                                                            {showApiKey ? <VisibilityOff /> : <Visibility />}
+                                                        </IconButton>
+                                                    </InputAdornment>
+                                                ),
+                                            }}
+                                        />
+                                    </FormControl>
+                                    <Button
                                         variant="outlined"
-                                        margin="dense"
-                                        fullWidth
-                                        InputProps={{
-                                            endAdornment: (
-                                                <InputAdornment position="end">
-                                                    <IconButton onClick={handleToggleApiKey}>
-                                                        {showApiKey ? <VisibilityOff /> : <Visibility />}
-                                                    </IconButton>
-                                                </InputAdornment>
-                                            ),
-                                        }}
-                                    />
-                                </FormControl>
+                                        color="primary"
+                                        onClick={() => handleTestConnection(values)}
+                                        disabled={testingConnection}
+                                        style={{ whiteSpace: "nowrap", height: 40, marginTop: 4 }}
+                                    >
+                                        {testingConnection ? <CircularProgress size={18} /> : "Probar IA"}
+                                    </Button>
+                                </Box>
+
                                 <Field
                                     as={TextField}
                                     label={i18n.t("promptModal.form.prompt")}
@@ -227,9 +353,97 @@ const PromptModal = ({ open, onClose, promptId }) => {
                                     variant="outlined"
                                     margin="dense"
                                     fullWidth
-                                    rows={10}
+                                    rows={6}
                                     multiline={true}
                                 />
+
+                                <Field
+                                    as={TextField}
+                                    label="Base de conocimiento (precios, medios de pago, preguntas frecuentes)"
+                                    name="knowledgeBase"
+                                    placeholder="Ejemplo: Aceptamos Yape 999888777, BCP, BBVA. Horario de lunes a sábado de 9am a 6pm..."
+                                    variant="outlined"
+                                    margin="dense"
+                                    fullWidth
+                                    rows={4}
+                                    multiline={true}
+                                />
+
+                                <Field
+                                    as={TextField}
+                                    label="Palabras clave o códigos de activación (opcional, separadas por coma)"
+                                    name="activationKeywords"
+                                    placeholder="Ejemplo: precio, comprar, soporte, falla, #IA_VENTAS"
+                                    variant="outlined"
+                                    margin="dense"
+                                    fullWidth
+                                />
+
+                                <Divider style={{ margin: "12px 0" }} />
+                                <Typography variant="subtitle2" style={{ fontWeight: 600, marginBottom: 4 }}>
+                                    Mensajes personalizados (Bienvenida y Salida a Humano)
+                                </Typography>
+
+                                <FormControlLabel
+                                    control={
+                                        <Switch
+                                            checked={Boolean(values.sendWelcomeMessage)}
+                                            onChange={(e) => setFieldValue("sendWelcomeMessage", e.target.checked)}
+                                            color="primary"
+                                        />
+                                    }
+                                    label="Enviar mensaje de bienvenida al ingresar el chat a la IA"
+                                />
+                                {values.sendWelcomeMessage && (
+                                    <Field
+                                        as={TextField}
+                                        label="Mensaje de bienvenida personalizado (puedes usar {{nombre}})"
+                                        name="welcomeMessage"
+                                        placeholder="Hola {{nombre}}, soy tu asistente virtual. ¿En qué te puedo ayudar hoy?"
+                                        variant="outlined"
+                                        margin="dense"
+                                        fullWidth
+                                        rows={2}
+                                        multiline={true}
+                                    />
+                                )}
+
+                                <FormControlLabel
+                                    control={
+                                        <Switch
+                                            checked={Boolean(values.sendHandoffMessage)}
+                                            onChange={(e) => setFieldValue("sendHandoffMessage", e.target.checked)}
+                                            color="primary"
+                                        />
+                                    }
+                                    label="Enviar mensaje de salida cuando un agente humano tome el control"
+                                />
+                                {values.sendHandoffMessage && (
+                                    <Field
+                                        as={TextField}
+                                        label="Mensaje de salida personalizado hacia Humano (puedes usar {{nombre}})"
+                                        name="handoffMessage"
+                                        placeholder="Gracias {{nombre}}, te estoy comunicando ahora mismo con un asesor humano."
+                                        variant="outlined"
+                                        margin="dense"
+                                        fullWidth
+                                        rows={2}
+                                        multiline={true}
+                                    />
+                                )}
+
+                                <FormControlLabel
+                                    control={
+                                        <Switch
+                                            checked={values.resetOnClose !== false}
+                                            onChange={(e) => setFieldValue("resetOnClose", e.target.checked)}
+                                            color="primary"
+                                        />
+                                    }
+                                    label="Reiniciar contexto de la IA desde cero cuando se cierre el ticket"
+                                />
+
+                                <Divider style={{ margin: "12px 0" }} />
                                 <QueueSelectSingle />
                                 <div className={classes.multFieldLine}>
                                     <FormControl fullWidth margin="dense" variant="outlined">

@@ -67,6 +67,8 @@ import { FlowBuilderModel } from "../../models/FlowBuilder";
 import { FlowDefaultModel } from "../../models/FlowDefault";
 import { FlowCampaignModel } from "../../models/FlowCampaign";
 import { IOpenAi } from "../../@types/openai";
+import Prompt from "../../models/Prompt";
+import { resolvePromptForTicket, runAIAgent } from "../IntegrationsServices/AIService";
 interface IDeepSeek {
   name: string;
   prompt: string;
@@ -1042,147 +1044,25 @@ const handleOpenAi = async (
   ticketTraking: TicketTraking = null,
   openAiSettings = null
 ): Promise<void> => {
-  if (msg.message && "enc" in msg.message) {
-    return;
-  }
-  if (msg.message?.protocolMessage && msg.message.protocolMessage.type !== 14) {
+  if (contact.disableBot || ticket.botActive === false) {
     return;
   }
 
-  if (contact.disableBot) {
-    return;
+  let promptConfig: any = openAiSettings;
+  if (!promptConfig) {
+    promptConfig = await resolvePromptForTicket(ticket);
   }
+  if (!promptConfig) return;
 
-  const bodyMessage = getBodyMessage(msg);
-
-  if (!bodyMessage) return;
-
-  let { prompt } = await ShowWhatsAppService(wbot.id, ticket.companyId);
-
-  if (openAiSettings)
-    prompt = openAiSettings;
-
-  if (!prompt && !isNil(ticket?.queue?.prompt)) {
-    prompt = ticket.queue.prompt;
-  }
-
-  if (!prompt) return;
-
-  if (msg.messageStubType) return;
-
-  const publicFolder: string = path.resolve(
-    __dirname,
-    "..",
-    "..",
-    "..",
-    "public"
-  );
-
-  let openai: SessionOpenAi;
-  const openAiIndex = sessionsOpenAi.findIndex(s => s.id === wbot.id);
-
-  if (openAiIndex === -1) {
-    const configuration = new Configuration({
-      apiKey: prompt.apiKey
-    });
-    openai = new OpenAIApi(configuration);
-    openai.id = wbot.id;
-    sessionsOpenAi.push(openai);
-  } else {
-    openai = sessionsOpenAi[openAiIndex];
-  }
-
-  let maxMessages = prompt.maxMessages;
-
-  const messages = await Message.findAll({
-    where: { ticketId: ticket.id },
-    order: [["createdAt", "DESC"]],
-    limit: maxMessages
+  await runAIAgent({
+    aiConfig: promptConfig,
+    msg,
+    wbot,
+    ticket,
+    contact,
+    mediaSent,
+    ticketTraking
   });
-
-  const promptSystem = `En las respuestas utiliza el nombre ${sanitizeName(
-    contact.name || "Amigo(a)"
-  )} para identificar al cliente.\nTu respuesta debe usar como máximo ${prompt.maxTokens
-    } tokens y asegúrate de no cortar el final.\nSiempre que sea posible, menciona su nombre para que la atención sea más personalizada y cordial. Cuando la respuesta requiera una transferencia al sector de atención, comienza tu respuesta con 'Acción: Transferir al sector de atención'.\n
-   ${prompt.prompt}\n`;
-
-  let messagesOpenAi: ChatCompletionRequestMessage[] = [];
-
-  if (msg.message?.conversation || msg.message?.extendedTextMessage?.text) {
-    messagesOpenAi = [];
-    messagesOpenAi.push({ role: "system", content: promptSystem });
-    for (let i = 0; i < Math.min(maxMessages, messages.length); i++) {
-      const message = messages[i];
-      if (
-        message.mediaType === "conversation" ||
-        message.mediaType === "extendedTextMessage"
-      ) {
-        if (message.fromMe) {
-          messagesOpenAi.push({ role: "assistant", content: message.body });
-        } else {
-          messagesOpenAi.push({ role: "user", content: message.body });
-        }
-      }
-    }
-    messagesOpenAi.push({ role: "user", content: bodyMessage! });
-
-    const chat = await openai.createChatCompletion({
-      model: prompt.model,
-      messages: messagesOpenAi,
-      max_tokens: prompt.maxTokens,
-      temperature: prompt.temperature
-    });
-
-    let response = chat.data.choices[0].message?.content;
-
-    if (response?.includes("Acción: Transferir al sector de atención")) {
-      await transferQueue(prompt.queueId, ticket, contact);
-      response = response
-        .replace("Acción: Transferir al sector de atención", "")
-        .trim();
-    }
-
-    const sentMessage = await wbot.sendMessage(msg.key.remoteJid!, {
-      text: response!
-    });
-    await verifyMessage(sentMessage!, ticket, contact);
-  } else if (msg.message?.audioMessage) {
-    const mediaUrl = mediaSent!.mediaUrl!.split("/").pop();
-    const file = fs.createReadStream(`${publicFolder}/${mediaUrl}`) as any;
-    const transcription = await openai.createTranscription(file, "whisper-1");
-
-    messagesOpenAi = [];
-    messagesOpenAi.push({ role: "system", content: promptSystem });
-    for (let i = 0; i < Math.min(maxMessages, messages.length); i++) {
-      const message = messages[i];
-      if (
-        message.mediaType === "conversation" ||
-        message.mediaType === "extendedTextMessage"
-      ) {
-        if (message.fromMe) {
-          messagesOpenAi.push({ role: "assistant", content: message.body });
-        } else {
-          messagesOpenAi.push({ role: "user", content: message.body });
-        }
-      }
-    }
-    messagesOpenAi.push({ role: "user", content: transcription.data.text });
-    const chat = await openai.createChatCompletion({
-      model: prompt.model,
-      messages: messagesOpenAi,
-      max_tokens: prompt.maxTokens,
-      temperature: prompt.temperature
-    });
-    let response = chat.data.choices[0].message?.content;
-
-    if (response?.includes("Acción: Transferir al sector de atención")) {
-      await transferQueue(prompt.queueId, ticket, contact);
-      response = response
-        .replace("Acción: Transferir al sector de atención", "")
-        .trim();
-    }
-  }
-  messagesOpenAi = [];
 };
 
 const handleDeepSeek = async (
@@ -3617,7 +3497,7 @@ const handleMessage = async (
       !ticket.queue &&
       !isGroup &&
       !msg.key.fromMe &&
-      !ticket.userId &&
+      ticket.botActive !== false &&
       !isNil(whatsapp.promptId)
     ) {
       await handleOpenAi(msg, wbot, ticket, contact, mediaSent);
@@ -3629,6 +3509,7 @@ const handleMessage = async (
       !ticket.queue &&
       !ticket.user &&
       ticket.chatbot &&
+      ticket.botActive !== false &&
       !isNil(whatsapp.integrationId) &&
       !ticket.useIntegration
     ) {
@@ -3654,15 +3535,54 @@ const handleMessage = async (
       return;
     }
 
+    // Relevo automático a Agente de IA cuando el ticket está en modo Bot (botActive !== false),
+    // ya sea por prompt asignado al ticket, a su cola (ej. tras salir de Typebot con #{"queueId": X}) o por palabra clave
     if (
       !isGroup &&
       !msg.key.fromMe &&
-      !ticket.userId &&
-      !isNil(ticket.promptId) &&
-      ticket.useIntegration &&
-      ticket.queueId
+      !contact.disableBot &&
+      ticket.botActive !== false &&
+      !ticket.integrationId &&
+      !ticket.useIntegration
     ) {
-      await handleOpenAi(msg, wbot, ticket, contact, mediaSent);
+      let matchedPrompt = await resolvePromptForTicket(ticket);
+
+      if (!matchedPrompt) {
+        const msgText = (getBodyMessage(msg) || "").trim().toLowerCase();
+        if (msgText) {
+          const keywordPrompts = await Prompt.findAll({
+            where: { companyId }
+          });
+          matchedPrompt =
+            keywordPrompts.find(p => {
+              if (!p.activationKeywords) return false;
+              const kws = p.activationKeywords
+                .split(",")
+                .map(k => k.trim().toLowerCase())
+                .filter(Boolean);
+              return kws.some(kw => msgText.includes(kw));
+            }) || null;
+
+          if (matchedPrompt) {
+            await ticket.update({
+              promptId: matchedPrompt.id,
+              queueId: ticket.queueId || matchedPrompt.queueId || null
+            });
+          }
+        }
+      }
+
+      if (matchedPrompt) {
+        await runAIAgent({
+          aiConfig: matchedPrompt,
+          msg,
+          wbot,
+          ticket,
+          contact,
+          mediaSent
+        });
+        return;
+      }
     }
 
 

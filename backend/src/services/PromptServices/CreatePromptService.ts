@@ -18,27 +18,45 @@ interface PromptData {
     voice?: string;
     voiceKey?: string;
     voiceRegion?: string;
+    provider?: string;
+    model?: string;
+    activationKeywords?: string;
+    sendWelcomeMessage?: boolean;
+    welcomeMessage?: string;
+    sendHandoffMessage?: boolean;
+    handoffMessage?: string;
+    knowledgeBase?: string;
+    resetOnClose?: boolean;
 }
 
 const CreatePromptService = async (promptData: PromptData): Promise<Prompt> => {
-    const { name, apiKey, prompt, queueId,maxMessages,companyId } = promptData;
+    const { name, apiKey, prompt, queueId, maxMessages, companyId } = promptData;
 
     const promptSchema = Yup.object().shape({
-        name: Yup.string().required("ERR_PROMPT_NAME_INVALID"),
-        prompt: Yup.string().required("ERR_PROMPT_INTELLIGENCE_INVALID"),
-        apiKey: Yup.string().required("ERR_PROMPT_APIKEY_INVALID"),
-        queueId: Yup.number().required("ERR_PROMPT_QUEUEID_INVALID"),
-        maxMessages: Yup.number().required("ERR_PROMPT_MAX_MESSAGES_INVALID"),
+        name: Yup.string().required("El nombre del Prompt es obligatorio."),
+        prompt: Yup.string().required("Debes escribir las instrucciones en el campo Prompt."),
+        apiKey: Yup.string().required("La API Key es obligatoria."),
+        queueId: Yup.number().required("Debes seleccionar una Fila/Cola."),
+        maxMessages: Yup.number().required("El máximo de mensajes es obligatorio."),
         companyId: Yup.number().required("ERR_PROMPT_companyId_INVALID")
     });
 
     try {
-        await promptSchema.validate({ name, apiKey, prompt, queueId,maxMessages,companyId });
-    } catch (err) {
-        throw new AppError(`${JSON.stringify(err, undefined, 2)}`);
+        await promptSchema.validate({ name, apiKey, prompt, queueId, maxMessages, companyId });
+    } catch (err: any) {
+        throw new AppError(err?.message || "Datos inválidos en el formulario del Prompt.");
     }
 
-    let promptTable = await Prompt.create(promptData);
+    let promptTable = await Prompt.create({
+        ...promptData,
+        apiKey: (promptData.apiKey || "").trim(),
+        voice: promptData.voice || "texto",
+        provider: promptData.provider || "openai",
+        model: promptData.model || "gpt-4o-mini",
+        sendWelcomeMessage: Boolean(promptData.sendWelcomeMessage),
+        sendHandoffMessage: Boolean(promptData.sendHandoffMessage),
+        resetOnClose: promptData.resetOnClose !== undefined ? Boolean(promptData.resetOnClose) : true
+    });
     promptTable = await ShowPromptService({ promptId: promptTable.id, companyId });
 
     return promptTable;

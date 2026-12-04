@@ -240,7 +240,15 @@ por favor, espera, ¡te atenderemos en breve!`;
       integrationId: ticket.contact?.disableBot ? null : integrationId,
       lastMessage: lastMessage !== null ? lastMessage : ticket.lastMessage,
       flowStopped: flowStopped !== undefined ? flowStopped : ticket.flowStopped,
-      flowWebhook: flowWebhook !== undefined ? flowWebhook : ticket.flowWebhook
+      flowWebhook: flowWebhook !== undefined ? flowWebhook : ticket.flowWebhook,
+      ...(status === "closed"
+        ? {
+            botActive: true,
+            aiWelcomeSent: false,
+            aiResetAt: new Date(),
+            promptId: null
+          }
+        : {})
     });
 
     await ticket.reload();

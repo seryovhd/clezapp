@@ -8,6 +8,7 @@ import UpdatePromptService from "../services/PromptServices/UpdatePromptService"
 import Whatsapp from "../models/Whatsapp";
 import { verify } from "jsonwebtoken";
 import authConfig from "../config/auth";
+import { testAIConnection } from "../services/IntegrationsServices/AIService";
 
 interface TokenPayload {
   id: string;
@@ -39,8 +40,55 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   const [, token] = authHeader.split(" ");
   const decoded = verify(token, authConfig.secret);
   const { companyId } = decoded as TokenPayload;
-  const { name, apiKey, prompt, maxTokens, temperature, promptTokens, completionTokens, totalTokens, queueId, maxMessages,voice,voiceKey,voiceRegion } = req.body;
-  const promptTable = await CreatePromptService({ name, apiKey, prompt, maxTokens, temperature, promptTokens, completionTokens, totalTokens, queueId, maxMessages, companyId,voice,voiceKey,voiceRegion });
+  const {
+    name,
+    apiKey,
+    prompt,
+    maxTokens,
+    temperature,
+    promptTokens,
+    completionTokens,
+    totalTokens,
+    queueId,
+    maxMessages,
+    voice,
+    voiceKey,
+    voiceRegion,
+    provider,
+    model,
+    activationKeywords,
+    sendWelcomeMessage,
+    welcomeMessage,
+    sendHandoffMessage,
+    handoffMessage,
+    knowledgeBase,
+    resetOnClose
+  } = req.body;
+  const promptTable = await CreatePromptService({
+    name,
+    apiKey,
+    prompt,
+    maxTokens,
+    temperature,
+    promptTokens,
+    completionTokens,
+    totalTokens,
+    queueId,
+    maxMessages,
+    companyId,
+    voice,
+    voiceKey,
+    voiceRegion,
+    provider,
+    model,
+    activationKeywords,
+    sendWelcomeMessage,
+    welcomeMessage,
+    sendHandoffMessage,
+    handoffMessage,
+    knowledgeBase,
+    resetOnClose
+  });
 
   const io = getIO();
   io.to(`company-${companyId}-mainchannel`).emit("prompt", {
@@ -109,6 +157,25 @@ export const remove = async (
     return res.status(200).json({ message: "Prompt deleted" });
   } catch (err) {
     return res.status(500).json({ message: "Não foi possível excluir! Verifique se este prompt está sendo usado!" });
+  }
+};
+
+export const testConnection = async (req: Request, res: Response): Promise<Response> => {
+  const { provider, model, apiKey } = req.body;
+  if (!apiKey) {
+    return res.status(400).json({ ok: false, message: "API Key es obligatoria para probar la conexión." });
+  }
+  try {
+    const result = await testAIConnection(provider, model, apiKey);
+    return res.status(200).json(result);
+  } catch (err: any) {
+    const errMsg =
+      err?.response?.data?.[0]?.error?.message ||
+      err?.response?.data?.error?.message ||
+      err?.response?.data?.message ||
+      err?.message ||
+      "Error conectando con el proveedor de IA";
+    return res.status(400).json({ ok: false, error: errMsg, message: errMsg });
   }
 };
 

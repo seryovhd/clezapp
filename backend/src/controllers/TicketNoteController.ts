@@ -2,6 +2,7 @@ import * as Yup from "yup";
 import { Request, Response } from "express";
 import AppError from "../errors/AppError";
 import TicketNote from "../models/TicketNote";
+import { getIO } from "../libs/socket";
 
 import ListTicketNotesService from "../services/TicketNoteService/ListTicketNotesService";
 import CreateTicketNoteService from "../services/TicketNoteService/CreateTicketNoteService";
@@ -72,6 +73,20 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     ...newTicketNote,
     userId
   });
+
+  try {
+    const { companyId } = req.user;
+    const fullNote = await TicketNote.findByPk(ticketNote.id, { include: ["user"] });
+    const io = getIO();
+    if (newTicketNote.ticketId) {
+      io.to(newTicketNote.ticketId.toString()).emit(`company-${companyId}-ticketNote`, {
+        action: "create",
+        ticketNote: fullNote || ticketNote,
+        ticketId: Number(newTicketNote.ticketId)
+      });
+    }
+    return res.status(200).json(fullNote || ticketNote);
+  } catch (e) {}
 
   return res.status(200).json(ticketNote);
 };

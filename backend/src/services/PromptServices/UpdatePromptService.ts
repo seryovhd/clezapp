@@ -19,6 +19,15 @@ interface PromptData {
     voice?: string;
     voiceKey?: string;
     voiceRegion?: string;
+    provider?: string;
+    model?: string;
+    activationKeywords?: string;
+    sendWelcomeMessage?: boolean;
+    welcomeMessage?: string;
+    sendHandoffMessage?: boolean;
+    handoffMessage?: string;
+    knowledgeBase?: string;
+    resetOnClose?: boolean;
 }
 
 interface Request {
@@ -35,22 +44,68 @@ const UpdatePromptService = async ({
     const promptTable = await ShowPromptService({ promptId: promptId, companyId });
 
     const promptSchema = Yup.object().shape({
-        name: Yup.string().required("ERR_PROMPT_NAME_INVALID"),
-        prompt: Yup.string().required("ERR_PROMPT_PROMPT_INVALID"),
-        apiKey: Yup.string().required("ERR_PROMPT_APIKEY_INVALID"),
-        queueId: Yup.number().required("ERR_PROMPT_QUEUEID_INVALID"),
-        maxMessages: Yup.number().required("ERR_PROMPT_MAX_MESSAGES_INVALID")
+        name: Yup.string().required("El nombre del Prompt es obligatorio."),
+        prompt: Yup.string().required("Debes escribir las instrucciones en el campo Prompt."),
+        apiKey: Yup.string().required("La API Key es obligatoria."),
+        queueId: Yup.number().required("Debes seleccionar una Fila/Cola."),
+        maxMessages: Yup.number().required("El máximo de mensajes es obligatorio.")
     });
 
-    const { name, apiKey, prompt, maxTokens, temperature, promptTokens, completionTokens, totalTokens, queueId, maxMessages, voice, voiceKey, voiceRegion } = promptData;
+    const {
+        name,
+        apiKey,
+        prompt,
+        maxTokens,
+        temperature,
+        promptTokens,
+        completionTokens,
+        totalTokens,
+        queueId,
+        maxMessages,
+        voice,
+        voiceKey,
+        voiceRegion,
+        provider,
+        model,
+        activationKeywords,
+        sendWelcomeMessage,
+        welcomeMessage,
+        sendHandoffMessage,
+        handoffMessage,
+        knowledgeBase,
+        resetOnClose
+    } = promptData;
 
     try {
         await promptSchema.validate({ name, apiKey, prompt, maxTokens, temperature, promptTokens, completionTokens, totalTokens, queueId, maxMessages });
-    } catch (err) {
-        throw new AppError(`${JSON.stringify(err, undefined, 2)}`);
+    } catch (err: any) {
+        throw new AppError(err?.message || "Datos inválidos en el formulario del Prompt.");
     }
 
-    await promptTable.update({ name, apiKey, prompt, maxTokens, temperature, promptTokens, completionTokens, totalTokens, queueId, maxMessages, voice, voiceKey, voiceRegion });
+    await promptTable.update({
+        name,
+        apiKey: (apiKey || "").trim(),
+        prompt,
+        maxTokens,
+        temperature,
+        promptTokens,
+        completionTokens,
+        totalTokens,
+        queueId,
+        maxMessages,
+        voice: voice || "texto",
+        voiceKey,
+        voiceRegion,
+        provider: provider || "openai",
+        model: model || "gpt-4o-mini",
+        activationKeywords,
+        sendWelcomeMessage: Boolean(sendWelcomeMessage),
+        welcomeMessage,
+        sendHandoffMessage: Boolean(sendHandoffMessage),
+        handoffMessage,
+        knowledgeBase,
+        resetOnClose: resetOnClose !== undefined ? Boolean(resetOnClose) : true
+    });
     await promptTable.reload();
     return promptTable;
 };

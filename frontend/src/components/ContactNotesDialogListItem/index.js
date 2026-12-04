@@ -20,6 +20,7 @@ const useStyles = makeStyles((theme) => ({
 export default function ContactNotesDialogListItem (props) {
     const { note, deleteItem } = props;
     const classes = useStyles();
+    const authorName = note?.user?.name || "Agente IA";
 
     const handleDelete = (item) => {
         deleteItem(item);
@@ -29,7 +30,7 @@ export default function ContactNotesDialogListItem (props) {
         <ListItem alignItems="flex-start">
             <div style={{ display: 'flex', flex: 1 }}>
                 <ListItemAvatar>
-                <Avatar alt={note.user.name} src="/static/images/avatar/1.jpg" />
+                <Avatar alt={authorName} src="/static/images/avatar/1.jpg" />
                 </ListItemAvatar>
                 <ListItemText
                 primary={
@@ -44,7 +45,7 @@ export default function ContactNotesDialogListItem (props) {
                 }
                 secondary={
                     <>
-                    {note.user.name}, {moment(note.createdAt).format('DD/MM/YY HH:mm')}
+                    {authorName}, {moment(note.createdAt).format('DD/MM/YY HH:mm')}
                     </>
                 }
                 />

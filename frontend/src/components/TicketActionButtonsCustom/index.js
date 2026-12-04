@@ -22,6 +22,8 @@ import {
 import { useTheme } from "@material-ui/core/styles";
 import CheckCircleIcon from "@material-ui/icons/CheckCircle";
 import UndoRoundedIcon from "@material-ui/icons/UndoRounded";
+import AndroidIcon from "@material-ui/icons/Android";
+import PersonIcon from "@material-ui/icons/Person";
 import { green } from "@material-ui/core/colors";
 
 import { i18n } from "../../translate/i18n";
@@ -146,12 +148,58 @@ const TicketActionButtonsCustom = ({ ticket, handleClose }) => {
 		setScheduleModalOpen(false);
 		setContactId(null);
 	};
+	const handleToggleBotMode = async (newBotActive) => {
+		setLoading(true);
+		try {
+			await api.put(`/tickets/${ticket.id}/bot-mode`, { botActive: newBotActive });
+		} catch (err) {
+			toastError(err);
+		} finally {
+			setLoading(false);
+		}
+	};
+
 	const theme = useTheme();
 	if (!ticket || !ticket.id) {
 		return null;
 	}
+	const isBotActive = ticket.botActive !== false;
 	return (
-		<div className={classes.actionButtons}>
+		<div className={classes.actionButtons} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+			{ticket.status !== "closed" && !ticket.isGroup && (
+				<ButtonGroup size="small" variant="outlined" style={{ borderRadius: 16, overflow: "hidden" }}>
+					<Button
+						onClick={() => !isBotActive && handleToggleBotMode(true)}
+						startIcon={<AndroidIcon style={{ fontSize: 16 }} />}
+						disabled={loading}
+						style={{
+							textTransform: "none",
+							fontWeight: isBotActive ? 700 : 500,
+							padding: "3px 10px",
+							backgroundColor: isBotActive ? "#0ea5e9" : "transparent",
+							color: isBotActive ? "#fff" : (theme.palette.type === "dark" ? "#cbd5e1" : "#475569"),
+							borderColor: isBotActive ? "#0ea5e9" : undefined
+						}}
+					>
+						Bot
+					</Button>
+					<Button
+						onClick={() => isBotActive && handleToggleBotMode(false)}
+						startIcon={<PersonIcon style={{ fontSize: 16 }} />}
+						disabled={loading}
+						style={{
+							textTransform: "none",
+							fontWeight: !isBotActive ? 700 : 500,
+							padding: "3px 10px",
+							backgroundColor: !isBotActive ? "#f59e0b" : "transparent",
+							color: !isBotActive ? "#fff" : (theme.palette.type === "dark" ? "#cbd5e1" : "#475569"),
+							borderColor: !isBotActive ? "#f59e0b" : undefined
+						}}
+					>
+						Humano
+					</Button>
+				</ButtonGroup>
+			)}
 			{ticket.status === "closed" && (
 				<ButtonWithSpinner
 					loading={loading}

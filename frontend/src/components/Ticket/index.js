@@ -222,6 +222,8 @@ const Ticket = () => {
   const [ticket, setTicket] = useState({});
   const [hoursRemaining, setHoursRemaining] = useState(null);
   const [is24HoursExceeded, setIs24HoursExceeded] = useState(false);
+  const [ticketNotes, setTicketNotes] = useState([]);
+  const [reconnectingBot, setReconnectingBot] = useState(false);
   const [isHeaderExpanded, setIsHeaderExpanded] = useState(() => {
     const saved = localStorage.getItem("ticketHeaderExpanded");
     return saved !== null ? saved === "true" : true;
@@ -319,6 +321,17 @@ const Ticket = () => {
         setTicket(data);
         setCachedTicketData(ticketId, data, data.id || data.uuid);
 
+        if (data?.id && data?.contact?.id) {
+          api.get("/ticket-notes/list", {
+            params: { contactId: data.contact.id, ticketId: data.id },
+            signal: abortController.signal
+          }).then(res => {
+            if (isMounted && Array.isArray(res.data)) {
+              setTicketNotes(res.data);
+            }
+          }).catch(() => {});
+        }
+
         if (data.whatsapp?.type === "whatsapp_business" || data.whatsapp?.type === "facebook_messenger") {
           calculate24HourWindow(data.id);
         }
@@ -385,6 +398,15 @@ const Ticket = () => {
             return { ...prevState, ...data.contact };
           }
           return prevState;
+        });
+      }
+    });
+
+    socket.on(`company-${companyId}-ticketNote`, (data) => {
+      if (data?.action === "create" && data?.ticketNote && String(data.ticketId) === String(ticket?.id)) {
+        setTicketNotes(prev => {
+          if (prev.some(n => n.id === data.ticketNote.id)) return prev;
+          return [data.ticketNote, ...prev];
         });
       }
     });
@@ -632,6 +654,81 @@ const Ticket = () => {
             </Paper>
           ) : null;
         })()}
+        {ticket?.id && !ticket?.isGroup && ticket?.status !== "closed" && ticket?.botActive === false && (
+          <Paper
+            style={{
+              boxShadow: "none",
+              padding: "6px 14px",
+              backgroundColor: isDark ? "#33290e" : "#fff8e1",
+              borderBottom: `1px solid ${isDark ? "#66521b" : "#ffe082"}`,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+              flexShrink: 0,
+            }}
+          >
+            <Typography
+              variant="caption"
+              style={{
+                color: isDark ? "#ffd54f" : "#8d6e00",
+                fontWeight: 500,
+                fontSize: "0.78rem",
+              }}
+            >
+              👤 Atención Humana: El bot se ha retirado de este chat.
+            </Typography>
+            <Typography
+              variant="caption"
+              onClick={async () => {
+                if (reconnectingBot) return;
+                setReconnectingBot(true);
+                try {
+                  await api.put(`/tickets/${ticket.id}/bot-mode`, { botActive: true });
+                  toast.success("Bot reconectado en este chat.");
+                } catch (err) {
+                  toastError(err);
+                } finally {
+                  setReconnectingBot(false);
+                }
+              }}
+              style={{
+                color: isDark ? "#64b5f6" : "#0284c7",
+                fontWeight: 600,
+                fontSize: "0.78rem",
+                cursor: reconnectingBot ? "wait" : "pointer",
+                textDecoration: "underline",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {reconnectingBot ? "Reconectando..." : "Reconectar Bot"}
+            </Typography>
+          </Paper>
+        )}
+        {ticketNotes.length > 0 && (
+          <Paper
+            style={{
+              boxShadow: "none",
+              padding: "6px 14px",
+              backgroundColor: isDark ? "#2d2614" : "#fefce8",
+              borderBottom: `1px solid ${isDark ? "#5c4d21" : "#fde68a"}`,
+              display: "flex",
+              flexDirection: "column",
+              gap: 4,
+              maxHeight: 92,
+              overflowY: "auto",
+              flexShrink: 0,
+            }}
+          >
+            {ticketNotes.slice(0, 3).map((n) => (
+              <Box key={n.id} display="flex" alignItems="center" justifyContent="space-between" style={{ gap: 8 }}>
+                <Typography variant="caption" style={{ color: isDark ? "#fde68a" : "#78350f", fontSize: "0.76rem" }}>
+                  <strong>🔒 Nota Interna {n.user?.name ? `• ${n.user.name}` : ""}:</strong> {n.note}
+                </Typography>
+              </Box>
+            ))}
+          </Paper>
+        )}
         <ReplyMessageProvider>{renderMessagesList()}</ReplyMessageProvider>
       </Paper>
       <ContactDrawer
