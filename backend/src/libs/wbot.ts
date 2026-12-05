@@ -130,7 +130,7 @@ const getWaWebVersion = async (
     } catch (verErr) {
       logger.warn(`Aviso fetchLatestWaWebVersion (${sessionName}), usando fallback Baileys: ${verErr}`);
       const fallback = await fetchLatestBaileysVersion();
-      cachedWaVersion = { version: fallback.version, isLatest: fallback.isLatest, fetchedAt: Date.now() };
+      // No cachear fallback desactualizado (isLatest: false) para permitir reintentar la versión real de WA Web
       return { version: fallback.version, isLatest: fallback.isLatest };
     } finally {
       waVersionInFlight = null;
@@ -495,6 +495,10 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
                 }, reconnectDelay);
                 reconnectTimersMap.set(id, timer);
               };
+
+              if (disconect === 405) {
+                cachedWaVersion = null;
+              }
 
               if (disconect !== DisconnectReason.loggedOut) {
                 if (disconect !== 403) {
