@@ -11,7 +11,8 @@ import TicketTraking from "../../models/TicketTraking";
 import UserRating from "../../models/UserRating";
 import { getIO } from "../../libs/socket";
 import { logger } from "../../utils/logger";
-import { Op } from "sequelize";
+import { Op, QueryTypes } from "sequelize";
+import sequelize from "../../database";
 
 export interface ResolvedIdentity {
   phoneNumber: string;
@@ -446,6 +447,60 @@ export class IdentityResolverService {
     } catch (err) {
       logger.error("Error en autoMergeIfDuplicate:", err);
       return null;
+    }
+  }
+
+  /**
+   * Busca y fusiona automáticamente todos los pares confirmados (LID <-> Número real)
+   * vía LidMappings o campo Contacts.lid.
+   */
+  public static async autoMergeConfirmedDuplicates(): Promise<number> {
+    try {
+      const pairs = await sequelize.query<{
+        companyId: number;
+        realPhone: string;
+        lidNumber: string;
+      }>(
+        `
+        SELECT DISTINCT
+          c_lid."companyId" AS "companyId",
+          c_real.number AS "realPhone",
+          c_lid.number AS "lidNumber"
+        FROM "Contacts" c_lid
+        LEFT JOIN "LidMappings" lm
+          ON lm.lid = c_lid.number AND lm."companyId" = c_lid."companyId"
+        INNER JOIN "Contacts" c_real
+          ON c_real."companyId" = c_lid."companyId"
+          AND c_real.id <> c_lid.id
+          AND c_real."isGroup" = false
+          AND LENGTH(REGEXP_REPLACE(c_real.number, '\\D', '', 'g')) BETWEEN 8 AND 13
+          AND (c_real.number = lm."phoneNumber" OR c_real.lid = c_lid.number)
+        WHERE LENGTH(REGEXP_REPLACE(c_lid.number, '\\D', '', 'g')) >= 14
+          AND c_lid."isGroup" = false
+        ORDER BY c_lid."companyId", c_real.number
+        `,
+        { type: QueryTypes.SELECT }
+      );
+
+      if (!pairs.length) return 0;
+
+      let mergedCount = 0;
+      for (const pair of pairs) {
+        const res = await this.autoMergeIfDuplicate(
+          pair.companyId,
+          pair.realPhone,
+          pair.lidNumber
+        );
+        if (res) mergedCount++;
+      }
+
+      if (mergedCount > 0) {
+        logger.info(`✅ [AutoMergeJob] Pares LID confirmados unificados automáticamente: ${mergedCount}`);
+      }
+      return mergedCount;
+    } catch (err) {
+      logger.error("Error en autoMergeConfirmedDuplicates:", err);
+      return 0;
     }
   }
 }

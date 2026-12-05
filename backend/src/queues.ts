@@ -28,6 +28,7 @@ import ShowFileService from "./services/FileServices/ShowService";
 import SendWhatsAppMedia, { getMessageOptions } from "./services/WbotServices/SendWhatsAppMedia";
 import { ClosedAllOpenTickets } from "./services/WbotServices/wbotClosedTickets";
 import { processAIInactivityForCompany } from "./services/IntegrationsServices/AIService";
+import { IdentityResolverService } from "./services/IdentityServices/IdentityResolverService";
 import FindOrCreateTicketService from "./services/TicketServices/FindOrCreateTicketService";
 const fs = require('fs');
 const mime = require('mime-types');
@@ -1100,6 +1101,23 @@ async function handleInvoiceCreate() {
 handleCloseTicketsAutomatic()
 
 handleInvoiceCreate()
+
+async function handleAutoMergeConfirmedDuplicates() {
+  setTimeout(() => {
+    IdentityResolverService.autoMergeConfirmedDuplicates().catch(() => {});
+  }, 30000);
+
+  const job = new CronJob("*/10 * * * *", async () => {
+    try {
+      await IdentityResolverService.autoMergeConfirmedDuplicates();
+    } catch (e: any) {
+      logger.error("❌ AUTO-MERGE LID -> ERROR:", e?.message || e);
+    }
+  });
+  job.start();
+}
+
+handleAutoMergeConfirmedDuplicates();
 
 export async function startQueueProcess() {
   logger.info("🚀 INICIANDO PROCESAMIENTO DE FILAS");
