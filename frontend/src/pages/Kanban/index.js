@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useContext } from "react";
+import React, { useState, useEffect, useContext, useCallback } from "react";
 import { makeStyles } from "@material-ui/core/styles";
 import api from "../../services/api";
 import { AuthContext } from "../../context/Auth/AuthContext";
+import { SocketContext } from "../../context/Socket/SocketContext";
 import Board from "react-trello";
 import { toast } from "react-toastify";
 import LaneTitle from "../../components/Kanban/LaneTitle";
@@ -65,6 +66,7 @@ const Kanban = () => {
   const isDark = (theme.palette?.type || theme.mode) === "dark";
   const classes = useStyles();
   const { user } = useContext(AuthContext);
+  const socketManager = useContext(SocketContext);
   const queueIds = user.queues?.map((q) => q.id || q.UserQueue?.queueId) || [];
 
   const [tags, setTags] = useState([]);
@@ -76,40 +78,75 @@ const Kanban = () => {
   const [openDialog, setOpenDialog] = useState(false);
   const [actionType, setActionType] = useState("");
 
-  const fetchTags = async () => {
+  const fetchTags = useCallback(async () => {
     try {
       const { data } = await api.get("/tags/kanban");
       setTags(data.lista || []);
     } catch (err) {
       toast.error("Error al cargar las etiquetas");
     }
-  };
+  }, []);
 
-  const fetchTickets = async () => {
+  const fetchTickets = useCallback(async () => {
     try {
-      const { data } = await api.get("/ticket/kanban", {
-        params: {
-          queueIds: JSON.stringify(queueIds),
-          teste: true,
-        },
-      });
-      setTickets(data.tickets);
+      let allTickets = [];
+      let pageNumber = 1;
+      let hasMore = true;
+
+      while (hasMore && pageNumber <= 10) {
+        const { data } = await api.get("/ticket/kanban", {
+          params: {
+            queueIds: JSON.stringify(queueIds),
+            pageNumber,
+            teste: true,
+          },
+        });
+        const pageTickets = data.tickets || [];
+        allTickets = [...allTickets, ...pageTickets];
+        hasMore = Boolean(data.hasMore);
+        pageNumber += 1;
+      }
+
+      const uniqueTickets = Array.from(
+        new Map(allTickets.map((t) => [t.id, t])).values()
+      );
+      setTickets(uniqueTickets);
     } catch (err) {
       toast.error("Error al cargar los tickets");
       setTickets([]);
     }
-  };
+  }, [JSON.stringify(queueIds)]);
 
   useEffect(() => {
     fetchTags();
     fetchTickets();
-  }, []);
+  }, [fetchTags, fetchTickets]);
 
   useEffect(() => {
-    const cantidades = { "0": tickets.filter(t => t.tags.length === 0).length };
+    const companyId = user?.companyId;
+    if (!companyId || !socketManager?.getSocket) return;
+    const socket = socketManager.getSocket(companyId);
+
+    const handleTicketEvent = (data) => {
+      if (data.action === "update" || data.action === "create" || data.action === "delete") {
+        fetchTickets();
+      }
+    };
+
+    socket.on(`company-${companyId}-ticket`, handleTicketEvent);
+    return () => {
+      socket.off(`company-${companyId}-ticket`, handleTicketEvent);
+    };
+  }, [user?.companyId, socketManager, fetchTickets]);
+
+  useEffect(() => {
+    const kanbanTagIds = new Set(tags.map((tag) => tag.id));
+    const cantidades = {
+      "0": tickets.filter((t) => !(t.tags || []).some((tg) => kanbanTagIds.has(tg.id))).length,
+    };
     tags.forEach(tag => {
       cantidades[tag.id.toString()] = tickets.filter(t =>
-        t.tags.some(tg => tg.id === tag.id)
+        (t.tags || []).some(tg => tg.id === tag.id)
       ).length;
     });
     setLaneQuantities(cantidades);
@@ -153,6 +190,7 @@ const Kanban = () => {
   };
 
   useEffect(() => {
+    const kanbanTagIds = new Set(tags.map((tag) => tag.id));
     const lanes = [
       {
         id: "0",
@@ -162,7 +200,7 @@ const Kanban = () => {
           borderTop: "4px solid #00a884",
           color: isDark ? "#e9edef" : "#111b21",
         },
-        cards: tickets.filter(t => t.tags.length === 0).map(ticket => ({
+        cards: tickets.filter(t => !(t.tags || []).some(tg => kanbanTagIds.has(tg.id))).map(ticket => ({
           id: ticket.id.toString(),
           title: "",
           label: `#${ticket.id}`,
@@ -239,35 +277,23 @@ const Kanban = () => {
         if (targetLaneId !== "0") {
           await api.put(`/ticket-tags/${cardId}/${targetLaneId}`);
         }
+        const kanbanTagIds = new Set(tags.map((tag) => tag.id));
+        const targetTag = tags.find((tag) => tag.id.toString() === targetLaneId);
+        setTickets((prev) =>
+          prev.map((t) => {
+            if (t.id.toString() !== cardId) return t;
+            const nonKanbanTags = (t.tags || []).filter((tg) => !kanbanTagIds.has(tg.id));
+            return {
+              ...t,
+              tags: targetTag ? [...nonKanbanTags, targetTag] : nonKanbanTags,
+            };
+          })
+        );
         toast.success("Ticket movido con éxito");
       }
-
-      setFile(prev => {
-        let movingCard = null;
-        const newLanes = prev.lanes.map(lane => {
-          if (lane.id === sourceLaneId) {
-            const newCards = lane.cards.filter(c => {
-              if (c.id === cardId) {
-                movingCard = c;
-                return false;
-              }
-              return true;
-            });
-            return { ...lane, cards: newCards };
-          }
-          return lane;
-        }).map(lane => {
-          if (lane.id === targetLaneId && movingCard) {
-            const newCards = [...lane.cards];
-            newCards.splice(index, 0, movingCard);
-            return { ...lane, cards: newCards };
-          }
-          return lane;
-        });
-        return { lanes: newLanes };
-      });
     } catch (err) {
       toast.error("Error al mover el ticket");
+      fetchTickets();
     }
   };
 

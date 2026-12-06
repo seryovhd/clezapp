@@ -1686,6 +1686,12 @@ const verifyQueue = async (
       ticketId: ticket.id,
       companyId: ticket.companyId
     });
+    await ticket.reload({
+      include: [
+        { model: Queue, as: "queue" },
+        { model: Contact, as: "contact" }
+      ]
+    });
 
     if (choosenQueue.options.length === 0 || contact.disableBot) {
       const queue = await Queue.findByPk(choosenQueue.id);
@@ -1762,12 +1768,20 @@ const verifyQueue = async (
         !contact.disableBot &&
         !isNil(choosenQueue?.promptId)
       ) {
-        await handleOpenAi(msg, wbot, ticket, contact, mediaSent);
-
         await ticket.update({
-          useIntegration: true,
-          promptId: choosenQueue?.promptId
+          promptId: choosenQueue?.promptId,
+          ...(choosenQueue.integrationId
+            ? {}
+            : { useIntegration: false, integrationId: null })
         });
+        await ticket.reload({
+          include: [
+            { model: Queue, as: "queue" },
+            { model: Contact, as: "contact" }
+          ]
+        });
+
+        await handleOpenAi(msg, wbot, ticket, contact, mediaSent);
       }
 
       // Opción B: Si contact.disableBot está activo, silencio absoluto (no enviar greetingMessage)
@@ -2528,6 +2542,8 @@ export const handleMessageIntegration = async (
         );
       }
     }
+  } else if (queueIntegration.type === "openai") {
+    await handleOpenAi(msg, wbot, ticket, contact || ticket.contact, undefined);
   }
 };
 
@@ -3659,6 +3675,12 @@ const handleMessage = async (
       return;
     }
 
+    await ticket.reload({
+      include: [
+        { model: Queue, as: "queue" }
+      ]
+    });
+
     // Relevo automático a Agente de IA cuando el ticket está en modo Bot (botActive !== false),
     // ya sea por prompt asignado al ticket, a su cola (ej. tras salir de Typebot con #{"queueId": X}) o por palabra clave
     if (
@@ -3666,8 +3688,7 @@ const handleMessage = async (
       !msg.key.fromMe &&
       !contact.disableBot &&
       ticket.botActive !== false &&
-      !ticket.integrationId &&
-      !ticket.useIntegration
+      !(ticket.integrationId && ticket.useIntegration)
     ) {
       let matchedPrompt = await resolvePromptForTicket(ticket);
 

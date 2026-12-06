@@ -47,19 +47,28 @@ const ListTicketsServiceKanban = async ({
   withUnreadMessages,
   companyId
 }: Request): Promise<Response> => {
-let whereCondition: Filterable["where"] = {
-  queueId: { [Op.or]: [queueIds, null] },
-  companyId,
-  ...(status && status.length > 0
-    ? { status: { [Op.in]: status.split(",") } }
-    : { status: { [Op.not]: "closed" } })
-};
+  const user = await ShowUserService(userId);
+  const isAdmin = user?.profile === "admin";
+
+  let whereCondition: Filterable["where"] = {
+    companyId,
+    ...(status && status.length > 0
+      ? { status: { [Op.in]: status.split(",") } }
+      : { status: { [Op.not]: "closed" } })
+  };
+
+  if (!isAdmin || (Array.isArray(queueIds) && queueIds.length > 0)) {
+    whereCondition = {
+      ...whereCondition,
+      queueId: { [Op.or]: [queueIds, null] }
+    };
+  }
 
   let includeCondition: Includeable[] = [
     {
       model: Contact,
       as: "contact",
-      attributes: ["id", "name", "number", "email"]
+      attributes: ["id", "name", "number", "email", "profilePicUrl"]
     },
     {
       model: Queue,
@@ -74,7 +83,7 @@ let whereCondition: Filterable["where"] = {
     {
       model: Tag,
       as: "tags",
-      attributes: ["id", "name", "color"]
+      attributes: ["id", "name", "color", "kanban"]
     },
     {
       model: Whatsapp,
@@ -196,7 +205,7 @@ let whereCondition: Filterable["where"] = {
     };
   }
 
-  const limit = 40;
+  const limit = 100;
   const offset = limit * (+pageNumber - 1);
 
   const { count, rows: tickets } = await Ticket.findAndCountAll({
