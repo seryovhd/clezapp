@@ -201,12 +201,12 @@ const GroupTicketsReports = () => {
         <div className={classes.toolbarIcon}>
           <IconButton onClick={handleBack}>
             <ChevronLeft />
-            <span style={{ fontSize: '1rem' }}>Voltar</span>
+            <span style={{ fontSize: '1rem' }}>Volver</span>
           </IconButton>
         </div>
       </Box>
       <MainHeader>
-        <Title>Relatório de Atendimento em Grupos</Title>
+        <Title>Informe de atención en grupos</Title>
 
         <MainHeaderButtonsWrapper>
           <TextField
@@ -227,7 +227,7 @@ const GroupTicketsReports = () => {
             variant="contained"
           >
             {pdfLoading ? (
-              <div style={{ width: 100 }}>Carregando...</div>
+              <div style={{ width: 100 }}>Cargando...</div>
             ) : (
               <>
                 <div style={{ marginLeft: 6 }}>{i18n.t('Exportar')}</div>
@@ -253,7 +253,7 @@ const GroupTicketsReports = () => {
                 <TableCell align="center"> Contato </TableCell>
                 <TableCell align="center"> WhatsApp </TableCell>
                 <TableCell align="center"> Data Abertura </TableCell>
-                <TableCell align="center"> Data Última Atualização </TableCell>
+                <TableCell align="center"> Fecha última actualización </TableCell>
                 <TableCell align="center"> Quem atendeu </TableCell>
                 <TableCell align="center"> Status </TableCell>
               </TableRow>
@@ -273,7 +273,7 @@ const GroupTicketsReports = () => {
                   <TableCell align="center">
                     {ticket.attendant_user
                       ? ticket.attendant_user.name
-                      : 'Aguardando atendimento'}
+                      : 'Esperando atención'}
                   </TableCell>
                   <TableCell align="center">{ticket.status.name}</TableCell>
                 </TableRow>

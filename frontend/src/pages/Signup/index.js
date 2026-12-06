@@ -751,7 +751,7 @@ const SignUp = () => {
 
                         {/*<Typography variant="body2" color="textSecondary" align="center" style={{ marginTop: 16 }}>
                           Ao se registrar, você concorda com nossos{' '}
-                          <Link href="#" color="primary" fontWeight="600">Termos de Serviço</Link> e{' '}
+                          <Link href="#" color="primary" fontWeight="600">Términos de Servicio</Link> y{' '}
                           <Link href="#" color="primary" fontWeight="600">Política de Privacidade</Link>.
                         </Typography>*/}
 

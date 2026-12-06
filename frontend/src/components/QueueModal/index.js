@@ -31,6 +31,7 @@ import {
   Select,
   Tab,
   Tabs,
+  Typography,
 } from "@material-ui/core";
 import { AttachFile, Colorize, DeleteOutline } from "@material-ui/icons";
 import { QueueOptions } from "../QueueOptions";
@@ -88,7 +89,12 @@ const QueueModal = ({ open, onClose, queueId }) => {
     outOfHoursMessage: "",
     orderQueue: "",
     integrationId: "",
-    promptId: ""
+    promptId: "",
+    finishKeywords: "",
+    restartKeywords: "",
+    restartMessage: "",
+    inactivityMessage: "",
+    inactivityMinutes: 0
   };
 
   const [colorPickerModalOpen, setColorPickerModalOpen] = useState(false);
@@ -171,7 +177,13 @@ const QueueModal = ({ open, onClose, queueId }) => {
         greetingMessage: "",
         outOfHoursMessage: "",
         orderQueue: "",
-        integrationId: ""
+        integrationId: "",
+        promptId: "",
+        finishKeywords: "",
+        restartKeywords: "",
+        restartMessage: "",
+        inactivityMessage: "",
+        inactivityMinutes: 0
       });
     };
   }, [queueId, open]);
@@ -203,20 +215,22 @@ const QueueModal = ({ open, onClose, queueId }) => {
   };
 
   const handleSaveQueue = async (values) => {
+    const payload = {
+      ...values,
+      schedules,
+      promptId: selectedPrompt ? selectedPrompt : null,
+      inactivityMinutes: Math.max(0, Number(values.inactivityMinutes) || 0)
+    };
     try {
       if (queueId) {
-        await api.put(`/queue/${queueId}`, {
-          ...values, schedules, promptId: selectedPrompt ? selectedPrompt : null
-        });
+        await api.put(`/queue/${queueId}`, payload);
 		if (attachment != null) {
           const formData = new FormData();
           formData.append("file", attachment);
           await api.post(`/queue/${queueId}/media-upload`, formData);
         }
       } else {
-        await api.post("/queue", {
-          ...values, schedules, promptId: selectedPrompt ? selectedPrompt : null
-        });
+        await api.post("/queue", payload);
 		if (attachment != null) {
           const formData = new FormData();
           formData.append("file", attachment);
@@ -275,9 +289,10 @@ const QueueModal = ({ open, onClose, queueId }) => {
           aria-label="disabled tabs example"
         >
           <Tab label="Datos de fila" />
+          <Tab label="Control de flujo" />
           {schedulesEnabled && <Tab label="Horario de apertura" />}
         </Tabs>
-        {tab === 0 && (
+        {(tab === 0 || tab === 1) && (
           <Paper>
             <Formik
               initialValues={queue}
@@ -292,7 +307,8 @@ const QueueModal = ({ open, onClose, queueId }) => {
             >
               {({ touched, errors, isSubmitting, values }) => (
                 <Form>
-                  <DialogContent dividers>
+                  {tab === 0 && (
+                    <DialogContent dividers>
                     <Field
                       as={TextField}
                       label={i18n.t("queueModal.form.name")}
@@ -488,6 +504,81 @@ const QueueModal = ({ open, onClose, queueId }) => {
                     </Grid>
                   )}
                   </DialogContent>
+                  )}
+                  {tab === 1 && (
+                    <DialogContent dividers>
+                      <Typography variant="subtitle2" gutterBottom>
+                        Control de Flujo e Inactividad (Cola en Esperando)
+                      </Typography>
+                      {Boolean(selectedPrompt) && (
+                        <Typography
+                          variant="body2"
+                          color="secondary"
+                          style={{ marginBottom: 12 }}
+                        >
+                          Esta fila tiene un Prompt asignado. Se utilizará únicamente la configuración del Prompt.
+                        </Typography>
+                      )}
+                      <div className={classes.multFieldLine}>
+                        <Field
+                          as={TextField}
+                          label="Palabras para finalizar ticket (separadas por coma)"
+                          name="finishKeywords"
+                          placeholder="salir, Salir, SALIR, finalizar"
+                          variant="outlined"
+                          margin="dense"
+                          fullWidth
+                          disabled={Boolean(selectedPrompt)}
+                        />
+                        <Field
+                          as={TextField}
+                          label="Palabras para reiniciar flujo (separadas por coma)"
+                          name="restartKeywords"
+                          placeholder="REINICIAR, reiniciar"
+                          variant="outlined"
+                          margin="dense"
+                          fullWidth
+                          disabled={Boolean(selectedPrompt)}
+                        />
+                      </div>
+                      <Field
+                        as={TextField}
+                        label="Mensaje al reiniciar la conversación"
+                        name="restartMessage"
+                        variant="outlined"
+                        margin="dense"
+                        fullWidth
+                        multiline
+                        rows={2}
+                        disabled={Boolean(selectedPrompt)}
+                      />
+                      <div className={classes.multFieldLine}>
+                        <Field
+                          as={TextField}
+                          label="Mensaje por inactividad (aviso previo)"
+                          name="inactivityMessage"
+                          placeholder="En 5 minutos se cerrará la sesión si no hay actividad."
+                          variant="outlined"
+                          margin="dense"
+                          fullWidth
+                          multiline
+                          rows={2}
+                          disabled={Boolean(selectedPrompt)}
+                        />
+                        <Field
+                          as={TextField}
+                          label="Tiempo de cierre automático (minutos, 0 = desactivado)"
+                          name="inactivityMinutes"
+                          type="number"
+                          inputProps={{ min: 0 }}
+                          variant="outlined"
+                          margin="dense"
+                          fullWidth
+                          disabled={Boolean(selectedPrompt)}
+                        />
+                      </div>
+                    </DialogContent>
+                  )}
                   <DialogActions>
                   {!attachment && !queue.mediaPath && queueEditable && (
                     <Button
@@ -530,13 +621,13 @@ const QueueModal = ({ open, onClose, queueId }) => {
             </Formik>
           </Paper>
         )}
-        {tab === 1 && (
+        {tab === 2 && schedulesEnabled && (
           <Paper style={{ padding: 20 }}>
             <SchedulesForm
               loading={false}
               onSubmit={handleSaveSchedules}
               initialValues={schedules}
-              labelSaveButton="Adicionar"
+              labelSaveButton="Guardar"
             />
           </Paper>
         )}

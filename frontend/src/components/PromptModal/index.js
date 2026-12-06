@@ -23,7 +23,10 @@ import {
   Switch,
   Divider,
   Typography,
-  Box
+  Box,
+  Tabs,
+  Tab,
+  Paper
 } from "@material-ui/core";
 import { Visibility, VisibilityOff } from "@material-ui/icons";
 import { InputAdornment, IconButton } from "@material-ui/core";
@@ -168,6 +171,7 @@ const PromptModal = ({ open, onClose, promptId }) => {
     };
 
     const [prompt, setPrompt] = useState(initialState);
+    const [tab, setTab] = useState(0);
 
     useEffect(() => {
         const fetchPrompt = async () => {
@@ -250,6 +254,7 @@ const PromptModal = ({ open, onClose, promptId }) => {
     const handleClose = () => {
         setPrompt(initialState);
         setSelectedVoice("texto");
+        setTab(0);
         onClose();
     };
 
@@ -303,6 +308,20 @@ const PromptModal = ({ open, onClose, promptId }) => {
                 >
                     {({ touched, errors, isSubmitting, values, setFieldValue }) => (
                         <Form style={{ width: "100%" }}>
+                            <Paper square elevation={0}>
+                                <Tabs
+                                    value={tab}
+                                    indicatorColor="primary"
+                                    textColor="primary"
+                                    onChange={(e, v) => setTab(v)}
+                                    variant="fullWidth"
+                                >
+                                    <Tab label="Prompt y Conocimiento" />
+                                    <Tab label="Flujo y Mensajes" />
+                                    <Tab label="Filas, Voz y Parámetros" />
+                                </Tabs>
+                            </Paper>
+                            {tab === 0 && (
                             <DialogContent dividers>
                                 <Field
                                     as={TextField}
@@ -397,7 +416,7 @@ const PromptModal = ({ open, onClose, promptId }) => {
                                     variant="outlined"
                                     margin="dense"
                                     fullWidth
-                                    rows={6}
+                                    rows={10}
                                     multiline={true}
                                 />
 
@@ -409,7 +428,7 @@ const PromptModal = ({ open, onClose, promptId }) => {
                                     variant="outlined"
                                     margin="dense"
                                     fullWidth
-                                    rows={4}
+                                    rows={8}
                                     multiline={true}
                                 />
 
@@ -457,8 +476,10 @@ const PromptModal = ({ open, onClose, promptId }) => {
                                     margin="dense"
                                     fullWidth
                                 />
-
-                                <Divider style={{ margin: "12px 0" }} />
+                            </DialogContent>
+                            )}
+                            {tab === 1 && (
+                            <DialogContent dividers>
                                 <Typography variant="subtitle2" style={{ fontWeight: 600, marginBottom: 4 }}>
                                     Mensajes personalizados (Bienvenida y Salida a Humano)
                                 </Typography>
@@ -581,8 +602,10 @@ const PromptModal = ({ open, onClose, promptId }) => {
                                         fullWidth
                                     />
                                 </div>
-
-                                <Divider style={{ margin: "12px 0" }} />
+                            </DialogContent>
+                            )}
+                            {tab === 2 && (
+                            <DialogContent dividers>
                                 <QueueSelectSingle />
                                 <div className={classes.multFieldLine}>
                                     <FormControl fullWidth margin="dense" variant="outlined">
@@ -700,6 +723,7 @@ const PromptModal = ({ open, onClose, promptId }) => {
                                     />
                                 </div>
                             </DialogContent>
+                            )}
                             <DialogActions>
                                 <Button
                                     onClick={handleClose}

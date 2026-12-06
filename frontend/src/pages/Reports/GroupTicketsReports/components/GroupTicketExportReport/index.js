@@ -85,7 +85,7 @@ const GroupTicketExportReport = ({ tickets, formatDate }) => {
 
         <View style={classes.titleContainer}>
           <Text style={classes.title}>
-            Relação de Atendimentos em Grupos Realizados
+            Relación de atenciones en grupos realizadas
           </Text>
         </View>
 
@@ -105,7 +105,7 @@ const GroupTicketExportReport = ({ tickets, formatDate }) => {
             Data Abertura
           </Text>
           <Text style={{ width: '15%', ...classes.headerText }}>
-            Data Última Atualização
+            Fecha última actualización
           </Text>
           <Text style={{ width: '19%', ...classes.headerText }}>
             Quem atendeu
@@ -134,7 +134,7 @@ const GroupTicketExportReport = ({ tickets, formatDate }) => {
               <Text style={{ width: '19%', textAlign: 'center' }}>
                 {ticket.attendant_user
                   ? ticket.attendant_user.name
-                  : 'Aguardando atendimento'}
+                  : 'Esperando atención'}
               </Text>
               <Text style={{ width: '19%', textAlign: 'center' }}>
                 {ticket.status.name}

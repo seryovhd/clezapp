@@ -76,8 +76,21 @@ export const deleteMedia = async (
 };
 
 export const store = async (req: Request, res: Response): Promise<Response> => {
-  const { name, color, greetingMessage, outOfHoursMessage, schedules, orderQueue, integrationId, promptId } =
-    req.body;
+  const {
+    name,
+    color,
+    greetingMessage,
+    outOfHoursMessage,
+    schedules,
+    orderQueue,
+    integrationId,
+    promptId,
+    finishKeywords,
+    restartKeywords,
+    restartMessage,
+    inactivityMessage,
+    inactivityMinutes
+  } = req.body;
   const { companyId } = req.user;
   console.log("📋 COLA ::", integrationId, promptId);
   const queue = await CreateQueueService({
@@ -89,7 +102,12 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     schedules,
     orderQueue: orderQueue === "" ? null : orderQueue,
     integrationId: integrationId === "" ? null : integrationId,
-    promptId: promptId === "" ? null : promptId
+    promptId: promptId === "" ? null : promptId,
+    finishKeywords: finishKeywords || "",
+    restartKeywords: restartKeywords || "",
+    restartMessage: restartMessage || "",
+    inactivityMessage: inactivityMessage || "",
+    inactivityMinutes: Math.max(0, Number(inactivityMinutes) || 0)
   });
 
   const io = getIO();
@@ -116,8 +134,21 @@ export const update = async (
 ): Promise<Response> => {
   const { queueId } = req.params;
   const { companyId } = req.user;
-  const { name, color, greetingMessage, outOfHoursMessage, schedules, orderQueue, integrationId, promptId } =
-    req.body;
+  const {
+    name,
+    color,
+    greetingMessage,
+    outOfHoursMessage,
+    schedules,
+    orderQueue,
+    integrationId,
+    promptId,
+    finishKeywords,
+    restartKeywords,
+    restartMessage,
+    inactivityMessage,
+    inactivityMinutes
+  } = req.body;
   const queue = await UpdateQueueService(queueId, {
     name,
     color,
@@ -126,7 +157,14 @@ export const update = async (
     schedules,
     orderQueue: orderQueue === "" ? null : orderQueue,
     integrationId: integrationId === "" ? null : integrationId,
-    promptId: promptId === "" ? null : promptId
+    promptId: promptId === "" ? null : promptId,
+    ...(finishKeywords !== undefined ? { finishKeywords } : {}),
+    ...(restartKeywords !== undefined ? { restartKeywords } : {}),
+    ...(restartMessage !== undefined ? { restartMessage } : {}),
+    ...(inactivityMessage !== undefined ? { inactivityMessage } : {}),
+    ...(inactivityMinutes !== undefined
+      ? { inactivityMinutes: Math.max(0, Number(inactivityMinutes) || 0) }
+      : {})
   }, companyId);
 
   const io = getIO();

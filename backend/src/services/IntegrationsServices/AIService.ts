@@ -420,6 +420,16 @@ export const testAIConnection = async (
   return { ok: true, message: `Conexión exitosa (${chosenModel}): ${reply}` };
 };
 
+export const matchesKeywordList = (inputText: string, csv?: string): boolean => {
+  if (!csv || !inputText) return false;
+  const normalized = inputText.trim().toLowerCase();
+  const list = csv
+    .split(",")
+    .map(k => k.trim().toLowerCase())
+    .filter(Boolean);
+  return list.includes(normalized);
+};
+
 export const runAIAgent = async ({
   aiConfig,
   msg,
@@ -473,16 +483,6 @@ export const runAIAgent = async ({
   }
 
   if (!userText || !userText.trim()) return;
-
-  const matchesKeywordList = (inputText: string, csv?: string): boolean => {
-    if (!csv) return false;
-    const normalized = inputText.trim().toLowerCase();
-    const list = csv
-      .split(",")
-      .map(k => k.trim().toLowerCase())
-      .filter(Boolean);
-    return list.includes(normalized);
-  };
 
   // 1.1 Palabra clave para finalizar/cerrar el ticket (con despedida de la conexión si existe)
   if (matchesKeywordList(userText, aiConfig.finishKeywords)) {
@@ -717,8 +717,56 @@ export const runAIAgent = async ({
   }
 };
 
+const applyInactivityCheck = async (
+  ticket: Ticket,
+  minutes: number,
+  inactivityMessage: string | undefined,
+  companyId: number,
+  nowMs: number
+): Promise<void> => {
+  if (minutes <= 0) return;
+  const thresholdMs = minutes * 60 * 1000;
+
+  if (!ticket.aiInactivityNotified) {
+    const lastMsg = await Message.findOne({
+      where: { ticketId: ticket.id },
+      order: [["createdAt", "DESC"]]
+    });
+    const lastActivityAt = lastMsg?.createdAt || ticket.updatedAt;
+    if (!lastActivityAt) return;
+
+    if (nowMs - new Date(lastActivityAt).getTime() >= thresholdMs) {
+      if (inactivityMessage && inactivityMessage.trim()) {
+        const wbot = await GetTicketWbot(ticket);
+        const targetJid = await resolveTargetJid(ticket, ticket.contact);
+        const warnText = replaceVariables(inactivityMessage, ticket.contact);
+        await sendTextAndSave(wbot, targetJid, warnText, ticket, ticket.contact);
+      }
+      await ticket.update({
+        aiInactivityNotified: true,
+        aiInactivityNotifiedAt: new Date()
+      });
+    }
+  } else if (ticket.aiInactivityNotifiedAt) {
+    if (nowMs - new Date(ticket.aiInactivityNotifiedAt).getTime() >= thresholdMs) {
+      await UpdateTicketService({
+        ticketData: {
+          status: "closed",
+          queueId: ticket.queueId,
+          userId: ticket.userId
+        },
+        ticketId: ticket.id,
+        companyId
+      });
+    }
+  }
+};
+
 export const processAIInactivityForCompany = async (companyId: number): Promise<void> => {
   try {
+    const nowMs = Date.now();
+    const processedTicketIds = new Set<number>();
+
     const activeBotTickets = await Ticket.findAll({
       where: {
         companyId,
@@ -734,10 +782,6 @@ export const processAIInactivityForCompany = async (companyId: number): Promise<
       ]
     });
 
-    if (!activeBotTickets.length) return;
-
-    const nowMs = Date.now();
-
     for (const ticket of activeBotTickets) {
       try {
         if (!ticket.contact || ticket.contact.disableBot) continue;
@@ -746,43 +790,48 @@ export const processAIInactivityForCompany = async (companyId: number): Promise<
         const minutes = Number(aiConfig?.inactivityMinutes || 0);
         if (!aiConfig || minutes <= 0) continue;
 
-        const thresholdMs = minutes * 60 * 1000;
-
-        if (!ticket.aiInactivityNotified) {
-          const lastMsg = await Message.findOne({
-            where: { ticketId: ticket.id },
-            order: [["createdAt", "DESC"]]
-          });
-          const lastActivityAt = lastMsg?.createdAt || ticket.updatedAt;
-          if (!lastActivityAt) continue;
-
-          if (nowMs - new Date(lastActivityAt).getTime() >= thresholdMs) {
-            if (aiConfig.inactivityMessage && aiConfig.inactivityMessage.trim()) {
-              const wbot = await GetTicketWbot(ticket);
-              const targetJid = await resolveTargetJid(ticket, ticket.contact);
-              const warnText = replaceVariables(aiConfig.inactivityMessage, ticket.contact);
-              await sendTextAndSave(wbot, targetJid, warnText, ticket, ticket.contact);
-            }
-            await ticket.update({
-              aiInactivityNotified: true,
-              aiInactivityNotifiedAt: new Date()
-            });
-          }
-        } else if (ticket.aiInactivityNotifiedAt) {
-          if (nowMs - new Date(ticket.aiInactivityNotifiedAt).getTime() >= thresholdMs) {
-            await UpdateTicketService({
-              ticketData: {
-                status: "closed",
-                queueId: ticket.queueId,
-                userId: ticket.userId
-              },
-              ticketId: ticket.id,
-              companyId
-            });
-          }
-        }
+        processedTicketIds.add(ticket.id);
+        await applyInactivityCheck(ticket, minutes, aiConfig.inactivityMessage, companyId, nowMs);
       } catch (ticketErr) {
         logger.warn(`[AIService] Error procesando inactividad en ticket ${ticket.id}:`, ticketErr);
+      }
+    }
+
+    // Control de inactividad por Cola (solo tickets en Esperando / pending sin asesor y sin Prompt asignado)
+    const pendingQueueTickets = await Ticket.findAll({
+      where: {
+        companyId,
+        status: "pending",
+        userId: null,
+        isGroup: false,
+        queueId: { [Op.ne]: null },
+        promptId: null
+      },
+      include: [
+        { model: Contact, as: "contact" },
+        { model: Whatsapp, as: "whatsapp" },
+        { model: Queue, as: "queue" }
+      ]
+    });
+
+    for (const ticket of pendingQueueTickets) {
+      try {
+        if (processedTicketIds.has(ticket.id)) continue;
+        if (!ticket.contact || ticket.contact.disableBot) continue;
+        if (!ticket.queue || ticket.queue.promptId) continue;
+
+        const minutes = Number(ticket.queue.inactivityMinutes || 0);
+        if (minutes <= 0) continue;
+
+        await applyInactivityCheck(
+          ticket,
+          minutes,
+          ticket.queue.inactivityMessage,
+          companyId,
+          nowMs
+        );
+      } catch (queueTicketErr) {
+        logger.warn(`[QueueInactivity] Error procesando inactividad en ticket ${ticket.id}:`, queueTicketErr);
       }
     }
   } catch (err) {

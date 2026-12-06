@@ -278,11 +278,11 @@ export function CompanyForm(props) {
               </Grid>
               {/*<Grid xs={12} sm={6} md={2} item>
                 <FormControl margin="dense" variant="outlined" fullWidth>
-                  <InputLabel htmlFor="status-selection">Campanhas</InputLabel>
+                  <InputLabel htmlFor="status-selection">Campañas</InputLabel>
                   <Field
                     as={Select}
                     id="campaigns-selection"
-                    label="Campanhas"
+                    label="Campañas"
                     labelId="campaigns-selection-label"
                     name="campaignsEnabled"
                     margin="dense"

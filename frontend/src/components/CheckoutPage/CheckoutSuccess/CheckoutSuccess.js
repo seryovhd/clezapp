@@ -26,7 +26,7 @@ function CheckoutSuccess(props) {
     socket.on(`company-${companyId}-payment`, (data) => {
 
       if (data.action === "CONCLUIDA") {
-        toast.success(`Sua licença foi renovada até ${dateToClient(data.company.dueDate)}!`);
+        toast.success(`¡Su licencia fue renovada hasta ${dateToClient(data.company.dueDate)}!`);
         setTimeout(() => {
           history.push("/");
         }, 4000);

@@ -68,7 +68,7 @@ import { FlowDefaultModel } from "../../models/FlowDefault";
 import { FlowCampaignModel } from "../../models/FlowCampaign";
 import { IOpenAi } from "../../@types/openai";
 import Prompt from "../../models/Prompt";
-import { resolvePromptForTicket, runAIAgent } from "../IntegrationsServices/AIService";
+import { matchesKeywordList, resolvePromptForTicket, runAIAgent } from "../IntegrationsServices/AIService";
 interface IDeepSeek {
   name: string;
   prompt: string;
@@ -3307,6 +3307,100 @@ const handleMessage = async (
       }
     } else {
       await verifyMessage(msg, ticket, contact);
+    }
+
+    // Control de flujo por Cola (solo mientras el ticket está en Esperando / pending, sin asesor y sin Prompt)
+    if (
+      !isGroup &&
+      !msg.key.fromMe &&
+      !contact.disableBot &&
+      ticket.status === "pending" &&
+      !ticket.userId &&
+      ticket.queueId &&
+      !ticket.promptId
+    ) {
+      const ticketQueue = await Queue.findByPk(ticket.queueId);
+      if (ticketQueue && !ticketQueue.promptId) {
+        if (ticket.aiInactivityNotified) {
+          await ticket.update({
+            aiInactivityNotified: false,
+            aiInactivityNotifiedAt: null
+          });
+          ticket.aiInactivityNotified = false;
+          ticket.aiInactivityNotifiedAt = null;
+        }
+
+        const userText = (getBodyMessage(msg) || "").trim();
+        if (userText) {
+          if (matchesKeywordList(userText, ticketQueue.finishKeywords)) {
+            await UpdateTicketService({
+              ticketData: {
+                status: "closed",
+                queueId: ticket.queueId,
+                userId: ticket.userId
+              },
+              ticketId: ticket.id,
+              companyId
+            });
+            return;
+          }
+
+          if (matchesKeywordList(userText, ticketQueue.restartKeywords)) {
+            const now = new Date();
+            await ticket.update({
+              typebotSessionId: null,
+              typebotStatus: false,
+              typebotSessionTime: null,
+              flowWebhook: false,
+              lastFlowId: null,
+              flowStopped: null,
+              dataWebhook: {},
+              chatbot: false,
+              aiResetAt: now,
+              aiInactivityNotified: false,
+              aiInactivityNotifiedAt: null,
+              ...(ticketQueue.integrationId
+                ? { useIntegration: true, integrationId: ticketQueue.integrationId }
+                : { useIntegration: false, integrationId: null })
+            });
+            await ticket.reload({
+              include: [
+                { model: Queue, as: "queue" },
+                { model: Contact, as: "contact" }
+              ]
+            });
+
+            const targetJid = `${contact.number}@${ticket.isGroup ? "g.us" : "s.whatsapp.net"}`;
+            if (ticketQueue.restartMessage && ticketQueue.restartMessage.trim()) {
+              const restartBody = formatBody(`\u200e${ticketQueue.restartMessage}`, contact);
+              const sentRestart = await wbot.sendMessage(targetJid, { text: restartBody });
+              await verifyMessage(sentRestart, ticket, contact);
+            }
+
+            if (ticketQueue.integrationId) {
+              const integrations = await ShowQueueIntegrationService(
+                ticketQueue.integrationId,
+                companyId
+              );
+              await handleMessageIntegration(
+                msg,
+                wbot,
+                integrations,
+                ticket,
+                companyId,
+                false,
+                whatsapp,
+                contact
+              );
+            } else if (ticketQueue.greetingMessage && ticketQueue.greetingMessage.trim()) {
+              const greetingBody = formatBody(`\u200e${ticketQueue.greetingMessage}`, contact);
+              const sentGreeting = await wbot.sendMessage(targetJid, { text: greetingBody });
+              await verifyMessage(sentGreeting, ticket, contact);
+            }
+            return;
+          }
+        }
+      }
     }
 
     const currentSchedule = await VerifyCurrentSchedule(companyId);

@@ -98,7 +98,7 @@ const HubNotificaMeDialog = ({ open, onClose, hubnotificameId, reload }) => {
 
     return (
         <Dialog open={open} onClose={handleClose} maxWidth="xs" fullWidth>
-            <DialogTitle>Adicionar Token</DialogTitle>
+            <DialogTitle>Agregar Token</DialogTitle>
             <Formik
                 initialValues={hubnotificame}
                 enableReinitialize
@@ -167,7 +167,7 @@ const HubNotificaMeDialog = ({ open, onClose, hubnotificameId, reload }) => {
                                 variant="contained"
                                 className={classes.btnWrapper}
                             >
-                                Adicionar
+                                Agregar
                                 {isSubmitting && (
                                     <CircularProgress
                                         size={24}

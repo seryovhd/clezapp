@@ -145,12 +145,12 @@ const TicketsDurationReports = () => {
         <div className={classes.toolbarIcon}>
           <IconButton onClick={handleBack}>
             <ChevronLeft />
-            <span style={{ fontSize: '1rem' }}>Voltar</span>
+            <span style={{ fontSize: '1rem' }}>Volver</span>
           </IconButton>
         </div>
       </Box>
       <MainHeader>
-        <Title>Relatório de Duração dos Atendimentos</Title>
+        <Title>Informe de duración de atenciones</Title>
 
         <MainHeaderButtonsWrapper>
           <TextField
@@ -171,7 +171,7 @@ const TicketsDurationReports = () => {
             variant="contained"
           >
             {pdfLoading ? (
-              <div style={{ width: 100 }}>Carregando...</div>
+              <div style={{ width: 100 }}>Cargando...</div>
             ) : (
               <>
                 <div style={{ marginLeft: 6 }}>{i18n.t('Exportar')}</div>

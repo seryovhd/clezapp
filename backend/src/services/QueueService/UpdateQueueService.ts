@@ -13,6 +13,11 @@ interface QueueData {
   orderQueue?: number;
   integrationId?: number;
   promptId?: number;
+  finishKeywords?: string;
+  restartKeywords?: string;
+  restartMessage?: string;
+  inactivityMessage?: string;
+  inactivityMinutes?: number;
 }
 
 const UpdateQueueService = async (

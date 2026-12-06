@@ -4,7 +4,7 @@ export default {
     firstName: {
       name: 'firstName',
       label: 'Nome completo*',
-      requiredErrorMsg: 'O nome completo é obrigatório'
+      requiredErrorMsg: 'El nombre completo es obligatorio'
     },
     lastName: {
       name: 'lastName',
@@ -13,8 +13,8 @@ export default {
     },
     address1: {
       name: 'address2',
-      label: 'Endereço*',
-      requiredErrorMsg: 'O Endereço é obrigatório'
+      label: 'Dirección*',
+      requiredErrorMsg: 'La dirección es obligatoria'
     },
 
     city: {
@@ -30,13 +30,13 @@ export default {
     zipcode: {
       name: 'zipcode',
       label: 'CEP*',
-      requiredErrorMsg: 'CEP é obrigatório',
-      invalidErrorMsg: 'Formato de CEP inválido'
+      requiredErrorMsg: 'El código postal es obligatorio',
+      invalidErrorMsg: 'Formato de código postal inválido'
     },
     country: {
       name: 'country',
       label: 'País*',
-      requiredErrorMsg: 'País é obrigatório'
+      requiredErrorMsg: 'El país es obligatorio'
     },
     useAddressForPaymentDetails: {
       name: 'useAddressForPaymentDetails',

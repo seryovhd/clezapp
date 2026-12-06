@@ -231,12 +231,12 @@ export default function Researchreports() {
         <div className={classes.toolbarIcon}>
           <IconButton onClick={handleBack}>
             <ChevronLeft />
-            <span style={{ fontSize: '1rem' }}>Voltar</span>
+            <span style={{ fontSize: '1rem' }}>Volver</span>
           </IconButton>
         </div>
       </Box>
       <MainHeader>
-        <Title>Relatório de Pesquisas Realizadas</Title>
+        <Title>Informe de encuestas realizadas</Title>
 
         <FiltersContainer>
           <UsersDropdown
@@ -262,7 +262,7 @@ export default function Researchreports() {
             variant="contained"
           >
             {pdfLoading ? (
-              <div style={{ width: 100 }}>Carregando...</div>
+              <div style={{ width: 100 }}>Cargando...</div>
             ) : (
               <>
                 <div style={{ marginLeft: 6 }}>Exportar</div>

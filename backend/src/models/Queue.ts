@@ -104,6 +104,26 @@ class Queue extends Model<Queue> {
 
   @Column
   mediaName: string;
+
+  @Default("")
+  @Column(DataType.TEXT)
+  finishKeywords: string;
+
+  @Default("")
+  @Column(DataType.TEXT)
+  restartKeywords: string;
+
+  @Default("")
+  @Column(DataType.TEXT)
+  restartMessage: string;
+
+  @Default("")
+  @Column(DataType.TEXT)
+  inactivityMessage: string;
+
+  @Default(0)
+  @Column
+  inactivityMinutes: number;
 }
 
 export default Queue;

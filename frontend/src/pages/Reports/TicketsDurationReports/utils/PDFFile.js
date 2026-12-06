@@ -83,7 +83,7 @@ const PDFFile = ({ tickets }) => {
         </View>
 
         <View style={classes.titleContainer}>
-          <Text style={classes.title}>Relação de Atendimentos Realizados </Text>
+          <Text style={classes.title}>Relación de atenciones realizadas </Text>
         </View>
 
         <View style={{
@@ -102,7 +102,7 @@ const PDFFile = ({ tickets }) => {
             Finalizados
           </Text>
           <Text style={{ width: '25%', ...classes.headerText }}>
-            Duração após finalizado
+            Duración tras finalizado
           </Text>
         </View>
 

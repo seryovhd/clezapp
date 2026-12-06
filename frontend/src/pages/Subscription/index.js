@@ -104,7 +104,7 @@ const Contacts = () => {
           <div>
             <TextField
               id="outlined-full-width"
-              label="Email de cobrança"
+              label="Correo de facturación"
               defaultValue={user?.company?.email}
               fullWidth
               margin="normal"

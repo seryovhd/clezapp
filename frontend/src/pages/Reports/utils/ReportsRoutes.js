@@ -5,7 +5,7 @@ const reportsRoutes = {
       to: '/reports/tickets',
     },
     {
-      label: 'Duração dos Atendimentos',
+      label: 'Duración de atenciones',
       to: '/reports/tickets/duration',
     },
   ],

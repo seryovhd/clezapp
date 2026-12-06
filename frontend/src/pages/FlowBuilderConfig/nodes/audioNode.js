@@ -76,7 +76,7 @@ export default memo(({ data, isConnectable, id }) => {
         </div>
         <audio controls="controls">
           <source src={`${link}/public/${data.url}`} type="audio/mp3" />
-          seu navegador não suporta HTML5
+          su navegador no soporta HTML5
         </audio>
       </div>
       <Handle

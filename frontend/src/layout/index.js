@@ -14,10 +14,13 @@ import {
   Menu,
   useTheme,
   useMediaQuery,
+  Tooltip,
 } from "@material-ui/core";
 
 import MenuIcon from "@material-ui/icons/Menu";
 import ChevronLeftIcon from "@material-ui/icons/ChevronLeft";
+import PushPinIcon from "@mui/icons-material/PushPin";
+import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
 import AccountCircle from "@material-ui/icons/AccountCircle";
 import HelpIcon from '@mui/icons-material/Help';
 import ApiIcon from '@mui/icons-material/Api';
@@ -189,6 +192,12 @@ const useStyles = makeStyles((theme) => ({
       color: "inherit",
     },
   },
+  drawerPinButtonActive: {
+    backgroundColor: "#00a884",
+    color: "#ffffff",
+    borderColor: "#00a884",
+    boxShadow: "0 2px 6px rgba(0, 168, 132, 0.4)",
+  },
 }));
 
 const LoggedInLayout = ({ children }) => {
@@ -198,8 +207,38 @@ const LoggedInLayout = ({ children }) => {
   const [anchorEl, setAnchorEl] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const { handleLogout, loading } = useContext(AuthContext);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerPinned, setDrawerPinned] = useState(() => {
+    try {
+      return localStorage.getItem("clezapp_drawer_pinned") === "true";
+    } catch (e) {
+      return false;
+    }
+  });
+  const [drawerOpen, setDrawerOpen] = useState(() => {
+    try {
+      return localStorage.getItem("clezapp_drawer_pinned") === "true";
+    } catch (e) {
+      return false;
+    }
+  });
   const [drawerVariant, setDrawerVariant] = useState("permanent");
+
+  const handleToggleDrawerPin = () => {
+    const nextPinned = !drawerPinned;
+    setDrawerPinned(nextPinned);
+    try {
+      localStorage.setItem("clezapp_drawer_pinned", String(nextPinned));
+    } catch (e) {}
+    if (nextPinned) {
+      setDrawerOpen(true);
+    }
+  };
+
+  const handleDrawerItemClick = () => {
+    if (drawerVariant === "temporary" || !drawerPinned) {
+      setDrawerOpen(false);
+    }
+  };
   const { user } = useContext(AuthContext);
   const theme = useTheme();
   const { colorMode } = useContext(ColorModeContext);
@@ -310,15 +349,35 @@ const LoggedInLayout = ({ children }) => {
         className={drawerOpen ? classes.drawerPaper : classes.drawerPaperClose}
         classes={{ paper: clsx(classes.drawerPaper, !drawerOpen && classes.drawerPaperClose) }}
         open={drawerOpen}
+        onMouseEnter={() => {
+          if (drawerVariant === "permanent" && !drawerPinned) {
+            setDrawerOpen(true);
+          }
+        }}
+        onMouseLeave={() => {
+          if (drawerVariant === "permanent" && !drawerPinned) {
+            setDrawerOpen(false);
+          }
+        }}
       >
         <div className={classes.toolbarIcon}>
+          {drawerVariant === "permanent" && (
+            <Tooltip title={drawerPinned ? "Desfijar menú (modo automático)" : "Fijar menú (no replegar)"}>
+              <IconButton
+                className={clsx(classes.drawerCloseButton, drawerPinned && classes.drawerPinButtonActive)}
+                onClick={handleToggleDrawerPin}
+              >
+                {drawerPinned ? <PushPinIcon fontSize="small" /> : <PushPinOutlinedIcon fontSize="small" />}
+              </IconButton>
+            </Tooltip>
+          )}
           <IconButton className={classes.drawerCloseButton} onClick={() => setDrawerOpen(!drawerOpen)} title="Ocultar menú">
             <ChevronLeftIcon />
           </IconButton>
         </div>
         <Divider />
         <List className={classes.containerWithScroll}>
-          <MainListItems drawerClose={() => setDrawerOpen(false)} collapsed={!drawerOpen} />
+          <MainListItems drawerClose={handleDrawerItemClick} collapsed={!drawerOpen} />
         </List>
         <Divider />
       </Drawer>

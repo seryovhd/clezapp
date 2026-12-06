@@ -27,7 +27,7 @@ export default function UsersDropdown({ users, setUser, value }) {
           onChange={handleChange}
           label="Atendente"
         >
-          <MenuItem value={null}>Nenhum Atendente</MenuItem>
+          <MenuItem value={null}>Ningún asesor</MenuItem>
           {users.map((user, index) => (
             <MenuItem key={index} value={user.id}>
               {user.name}

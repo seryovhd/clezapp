@@ -421,15 +421,15 @@ const NewTicketModal = ({ modalOpen, onClose, initialContact }) => {
         </DialogTitle>
         <DialogContent style={{ padding: '16px' }}>
           <Typography paragraph>
-            Já existe um ticket em atendimento para este contato.
+            Ya existe un ticket en atención para este contacto.
           </Typography>
           <Typography paragraph>
             <span style={{ fontWeight: 'bold' }}>Atendente: </span>
-            {existingTicket?.user?.name || "Não atribuído"}
+            {existingTicket?.user?.name || "No asignado"}
           </Typography>
           <Typography paragraph>
             <span style={{ fontWeight: 'bold' }}>Fila: </span>
-            {existingTicket?.queue?.name || "Não atribuído"}
+            {existingTicket?.queue?.name || "No asignado"}
           </Typography>
           <Typography paragraph>
             <span style={{ fontWeight: 'bold' }}>Status: </span>

@@ -18,7 +18,7 @@ export default function EmptyTable() {
       }}
     >
       <Typography variant="h3" component="div">
-        Não há relatórios de pesquisa para serem exibidos no período
+        No hay informes de encuestas para mostrar en el período
         selecionado.
       </Typography>
       <StyledClearIcon />
