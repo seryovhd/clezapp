@@ -196,6 +196,7 @@ const ModalImageCors = ({
   const [modalOpen, setModalOpen] = useState(false);
 
   const isVideo = mediaType === "video";
+  const isVideoSticker = isSticker && /\.(mp4|webm)(\?|$)/i.test(imageUrl || "");
 
   const handleOpenModal = () => {
     setModalOpen(true);
@@ -258,12 +259,23 @@ const ModalImageCors = ({
     );
   }
 
-  const activeThumbSrc = fallbackToOriginal ? imageUrl : getThumbnailUrl(imageUrl);
+  const activeThumbSrc = (isSticker || fallbackToOriginal) ? imageUrl : getThumbnailUrl(imageUrl);
 
   return (
     <>
-      {/* Vista previa en la burbuja del Chat (Miniatura de baja calidad ~12KB, ultraliviana) */}
-      {isSticker ? (
+      {/* Vista previa en la burbuja del Chat (Stickers directos para conservar animación; imágenes en miniatura) */}
+      {isVideoSticker ? (
+        <video
+          src={imageUrl}
+          autoPlay
+          loop
+          muted
+          playsInline
+          className={classes.stickerThumbnail}
+          onClick={handleOpenModal}
+          style={{ objectFit: "contain", backgroundColor: "transparent", cursor: "pointer" }}
+        />
+      ) : isSticker ? (
         <img
           src={activeThumbSrc}
           alt="Sticker"
@@ -345,12 +357,13 @@ const ModalImageCors = ({
           </div>
         </div>
 
-        {isVideo ? (
+        {isVideo || isVideoSticker ? (
           <video
             src={imageUrl}
             controls
             autoPlay
-            loop={isGif}
+            loop={isGif || isVideoSticker}
+            playsInline
             className={classes.modalMediaContent}
           />
         ) : (

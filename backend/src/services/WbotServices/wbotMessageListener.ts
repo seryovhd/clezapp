@@ -262,20 +262,20 @@ const decryptEditedSecretMessage = (
     const secretBuffer = Buffer.isBuffer(msgSecret)
       ? msgSecret
       : typeof msgSecret === "string"
-      ? Buffer.from(msgSecret, "base64")
-      : Buffer.from(msgSecret);
+        ? Buffer.from(msgSecret, "base64")
+        : Buffer.from(msgSecret);
 
     const encPayload = Buffer.isBuffer(secEnc.encPayload)
       ? secEnc.encPayload
       : typeof secEnc.encPayload === "string"
-      ? Buffer.from(secEnc.encPayload, "base64")
-      : Buffer.from(secEnc.encPayload);
+        ? Buffer.from(secEnc.encPayload, "base64")
+        : Buffer.from(secEnc.encPayload);
 
     const encIv = Buffer.isBuffer(secEnc.encIv)
       ? secEnc.encIv
       : typeof secEnc.encIv === "string"
-      ? Buffer.from(secEnc.encIv, "base64")
-      : Buffer.from(secEnc.encIv);
+        ? Buffer.from(secEnc.encIv, "base64")
+        : Buffer.from(secEnc.encIv);
 
     const rawCandidates = Array.isArray(candidateList) ? candidateList : [candidateList];
     const candidateJids = new Set<string>();
@@ -603,6 +603,81 @@ const msgLocation = (image, latitude, longitude) => {
   }
 };
 
+const getViewOnceInfo = (msg: proto.IWebMessageInfo): {
+  isViewOnce: boolean;
+  innerMessage?: proto.IMessage | null;
+  innerMediaType: "image" | "video" | "audio" | "unknown";
+  hasDownloadableMedia: boolean;
+  noticeText: string;
+} => {
+  const rawMsg: any = msg?.message;
+  const root = rawMsg?.ephemeralMessage?.message || rawMsg;
+  if (!root) {
+    return {
+      isViewOnce: false,
+      innerMediaType: "unknown",
+      hasDownloadableMedia: false,
+      noticeText: ""
+    };
+  }
+
+  const wrapped =
+    root.viewOnceMessage?.message ||
+    root.viewOnceMessageV2?.message ||
+    root.viewOnceMessageV2Extension?.message ||
+    null;
+
+  const directViewOnce =
+    Boolean(root.imageMessage?.viewOnce) ||
+    Boolean(root.videoMessage?.viewOnce) ||
+    Boolean(root.audioMessage?.viewOnce);
+
+  if (!wrapped && !directViewOnce) {
+    return {
+      isViewOnce: false,
+      innerMediaType: "unknown",
+      hasDownloadableMedia: false,
+      noticeText: ""
+    };
+  }
+
+  const inner: any = wrapped || root;
+  let innerMediaType: "image" | "video" | "audio" | "unknown" = "unknown";
+  let mediaObj: any = null;
+
+  if (inner?.imageMessage) {
+    innerMediaType = "image";
+    mediaObj = inner.imageMessage;
+  } else if (inner?.videoMessage) {
+    innerMediaType = "video";
+    mediaObj = inner.videoMessage;
+  } else if (inner?.audioMessage) {
+    innerMediaType = "audio";
+    mediaObj = inner.audioMessage;
+  }
+
+  const hasDownloadableMedia = Boolean(
+    mediaObj && (mediaObj.mediaKey || mediaObj.url || mediaObj.directPath)
+  );
+
+  const viewOnceNotice =
+    "_🔒Recibiste un mensaje de visualización única. Para mayor privacidad, solo puedes abrirlo en tu teléfono._";
+  const noticeMap = {
+    image: viewOnceNotice,
+    video: viewOnceNotice,
+    audio: viewOnceNotice,
+    unknown: viewOnceNotice
+  };
+
+  return {
+    isViewOnce: true,
+    innerMessage: inner,
+    innerMediaType,
+    hasDownloadableMedia,
+    noticeText: noticeMap[innerMediaType]
+  };
+};
+
 export const getBodyMessage = (msg: proto.IWebMessageInfo): string | null => {
   try {
     if (msg.message && "enc" in msg.message) {
@@ -612,6 +687,17 @@ export const getBodyMessage = (msg: proto.IWebMessageInfo): string | null => {
     if (!type || type === "system:senderKey") {
       return null;
     }
+
+    const viewOnceInfo = getViewOnceInfo(msg);
+    const viewOnceBody = viewOnceInfo.isViewOnce
+      ? (getBodyButton(msg) ||
+        msg.message?.listResponseMessage?.singleSelectReply?.selectedRowId ||
+        (viewOnceInfo.hasDownloadableMedia
+          ? viewOnceInfo.innerMessage?.imageMessage?.caption ||
+          viewOnceInfo.innerMessage?.videoMessage?.caption ||
+          viewOnceInfo.noticeText
+          : viewOnceInfo.noticeText))
+      : null;
 
     const types = {
       conversation: msg?.message?.conversation,
@@ -631,9 +717,9 @@ export const getBodyMessage = (msg: proto.IWebMessageInfo): string | null => {
       buttonsMessage:
         getBodyButton(msg) ||
         msg.message?.listResponseMessage?.singleSelectReply?.selectedRowId,
-      viewOnceMessage:
-        getBodyButton(msg) ||
-        msg.message?.listResponseMessage?.singleSelectReply?.selectedRowId,
+      viewOnceMessage: viewOnceBody,
+      viewOnceMessageV2: viewOnceBody,
+      viewOnceMessageV2Extension: viewOnceBody,
       stickerMessage: "sticker",
       contactMessage: msg.message?.contactMessage?.vcard,
       contactsArrayMessage: "varios contatos",
@@ -780,13 +866,20 @@ const downloadMedia = async (msg: proto.IWebMessageInfo) => {
     try {
       // Clonar mensaje para sanitizar URLs no resolubles (ej: a.whatsapp.net en WhatsApp stickers)
       const msgCloned = JSON.parse(JSON.stringify(msg));
+      const viewOnceInnerCloned =
+        msgCloned.message?.viewOnceMessage?.message ||
+        msgCloned.message?.viewOnceMessageV2?.message ||
+        msgCloned.message?.viewOnceMessageV2Extension?.message;
       const targetMedia =
         msgCloned.message?.stickerMessage ||
         msgCloned.message?.imageMessage ||
         msgCloned.message?.videoMessage ||
         msgCloned.message?.audioMessage ||
         msgCloned.message?.documentMessage ||
-        msgCloned.message?.documentWithCaptionMessage?.message?.documentMessage;
+        msgCloned.message?.documentWithCaptionMessage?.message?.documentMessage ||
+        viewOnceInnerCloned?.imageMessage ||
+        viewOnceInnerCloned?.videoMessage ||
+        viewOnceInnerCloned?.audioMessage;
 
       if (targetMedia && typeof targetMedia.url === "string" && targetMedia.url.includes("a.whatsapp.net")) {
         targetMedia.url = undefined;
@@ -807,6 +900,7 @@ const downloadMedia = async (msg: proto.IWebMessageInfo) => {
 
   let filename = msg.message?.documentMessage?.fileName || "";
 
+  const viewOnceInner = getViewOnceInfo(msg).innerMessage;
   const mineType =
     msg.message?.imageMessage ||
     msg.message?.audioMessage ||
@@ -814,6 +908,9 @@ const downloadMedia = async (msg: proto.IWebMessageInfo) => {
     msg.message?.stickerMessage ||
     msg.message?.documentMessage ||
     msg.message?.documentWithCaptionMessage?.message?.documentMessage ||
+    viewOnceInner?.imageMessage ||
+    viewOnceInner?.videoMessage ||
+    viewOnceInner?.audioMessage ||
     msg.message?.extendedTextMessage?.contextInfo?.quotedMessage
       ?.imageMessage ||
     msg.message?.extendedTextMessage?.contextInfo?.quotedMessage?.videoMessage;
@@ -856,14 +953,14 @@ const verifyContact = async (
       cleanNumber = resolvedIdentity.phoneNumber;
       msgContact.id = `${cleanNumber}@s.whatsapp.net`;
       // Intentar auto-fusión antes de crear/actualizar contacto para evitar duplicados por condición de carrera
-      await IdentityResolverService.autoMergeIfDuplicate(companyId, cleanNumber, cleanLidNumber).catch(() => {});
+      await IdentityResolverService.autoMergeIfDuplicate(companyId, cleanNumber, cleanLidNumber).catch(() => { });
     } else {
       const resolvedPhone = await resolveLidToPhone(cleanLidNumber, wbot, companyId);
       if (resolvedPhone) {
         logger.info(`✅ [verifyContact] Contacto LID ${cleanLidNumber} resuelto automáticamente a número real ${resolvedPhone}`);
         cleanNumber = resolvedPhone;
         msgContact.id = `${resolvedPhone}@s.whatsapp.net`;
-        await IdentityResolverService.autoMergeIfDuplicate(companyId, cleanNumber, cleanLidNumber).catch(() => {});
+        await IdentityResolverService.autoMergeIfDuplicate(companyId, cleanNumber, cleanLidNumber).catch(() => { });
       }
     }
   }
@@ -1241,12 +1338,12 @@ export const verifyMediaMessage = async (
   const mediaLabel = isSticker
     ? "💟 Sticker"
     : rawMediaType === "image"
-    ? (formattedCaption ? `📷 ${formattedCaption}` : "📷 Imagen")
-    : rawMediaType === "video"
-    ? (formattedCaption ? `📹 ${formattedCaption}` : "📹 Video")
-    : rawMediaType === "audio"
-    ? "🎵 Audio"
-    : (formattedCaption ? `📄 ${formattedCaption}` : "📄 Archivo");
+      ? (formattedCaption ? `📷 ${formattedCaption}` : "📷 Imagen")
+      : rawMediaType === "video"
+        ? (formattedCaption ? `📹 ${formattedCaption}` : "📹 Video")
+        : rawMediaType === "audio"
+          ? "🎵 Audio"
+          : (formattedCaption ? `📄 ${formattedCaption}` : "📄 Archivo");
 
   const normalizedMediaType = isSticker
     ? "sticker"
@@ -1381,14 +1478,18 @@ export const verifyMessage = async (
 
 const isValidMsg = (msg: proto.IWebMessageInfo): boolean => {
   if (msg.key.remoteJid === "status@broadcast") return false;
-  if (msg.message && "enc" in msg.message) return false;
+  if (msg.message && "enc" in msg.message) {
+    logger.warn(`[isValidMsg] Descartado por 'enc' (${msg.key?.id}): ${JSON.stringify(Object.keys(msg.message || {}))}`);
+    return false;
+  }
   if (msg.message?.protocolMessage && msg.message.protocolMessage.type !== 14) {
     return false;
   }
   try {
     const msgType = getTypeMessage(msg);
     if (!msgType) {
-      return;
+      logger.warn(`[isValidMsg] msgType vacío (${msg.key?.id}) para ${msg.key?.remoteJid}: ${JSON.stringify(msg.message || msg.messageStubType || null)}`);
+      return false;
     }
 
     const ifType =
@@ -1416,7 +1517,9 @@ const isValidMsg = (msg: proto.IWebMessageInfo): boolean => {
       msgType === "protocolMessage" ||
       msgType === "listResponseMessage" ||
       msgType === "listMessage" ||
-      msgType === "viewOnceMessage";
+      msgType === "viewOnceMessage" ||
+      msgType === "viewOnceMessageV2" ||
+      msgType === "viewOnceMessageV2Extension";
 
     if (!ifType) {
       logger.warn(`Tipo no reconocido en isValidMsg: ${msgType}`);
@@ -2622,7 +2725,7 @@ const handleMessage = async (
           msgSecret =
             parsed?.message?.messageContextInfo?.messageSecret ||
             parsed?.messageContextInfo?.messageSecret;
-        } catch (e) {}
+        } catch (e) { }
       }
 
       const senderJid = msg.key.participant || msg.key.remoteJid || "";
@@ -2652,7 +2755,7 @@ const handleMessage = async (
             extraCandidates.push(mappingRemote.phoneNumber);
           }
         }
-      } catch (errLid) {}
+      } catch (errLid) { }
 
       const decoded = decryptEditedSecretMessage(secretEnc, targetMsgId, msgSecret, extraCandidates);
 
@@ -2853,18 +2956,22 @@ const handleMessage = async (
     const msgType = getTypeMessage(msg);
     const detectedMediaType = detectMediaTypeFromMessage(msg);
     console.log("Tipo de mensaje detectado automáticamente:", detectedMediaType);
-    const hasMedia =
+    const viewOnceInfo = getViewOnceInfo(msg);
+    const hasMedia = Boolean(
       msg.message?.audioMessage ||
       msg.message?.imageMessage ||
       msg.message?.videoMessage ||
       msg.message?.documentMessage ||
       msg.message?.documentWithCaptionMessage ||
-      msg.message.stickerMessage;
+      msg.message?.stickerMessage ||
+      (viewOnceInfo.isViewOnce && viewOnceInfo.hasDownloadableMedia)
+    );
     if (msg.key.fromMe) {
       if (/\u200e/.test(bodyMessage)) return;
 
       if (
         !hasMedia &&
+        !viewOnceInfo.isViewOnce &&
         msgType !== "conversation" &&
         msgType !== "extendedTextMessage" &&
         msgType !== "vcard"
@@ -2954,7 +3061,7 @@ const handleMessage = async (
       if (detectedRealNumber) {
         // Persistir la correspondencia en LidMappings para futuras consultas
         if (lidNumber && detectedRealNumber !== lidNumber) {
-          IdentityResolverService.saveLidMapping(companyId, lidNumber, detectedRealNumber).catch(() => {});
+          IdentityResolverService.saveLidMapping(companyId, lidNumber, detectedRealNumber).catch(() => { });
         }
 
         // Ejecutar auto-fusión centralizada completa con soporte seguro para unique constraint de Tickets
@@ -3164,7 +3271,24 @@ const handleMessage = async (
     }
 
     if (hasMedia) {
-      mediaSent = await verifyMediaMessage(msg, ticket, contact);
+      try {
+        mediaSent = await verifyMediaMessage(msg, ticket, contact);
+      } catch (mediaErr) {
+        if (viewOnceInfo.isViewOnce) {
+          logger.warn(
+            `[viewOnce] No se pudo descargar media de una sola vista (${msg.key?.id}), mostrando aviso informativo en el chat.`
+          );
+          const fallbackMsg = {
+            ...msg,
+            message: {
+              conversation: viewOnceInfo.noticeText
+            }
+          };
+          await verifyMessage(fallbackMsg as any, ticket, contact);
+        } else {
+          throw mediaErr;
+        }
+      }
     } else {
       await verifyMessage(msg, ticket, contact);
     }
@@ -4000,6 +4124,27 @@ const wbotMessageListener = async (
             return modifiedMsg;
           }
 
+          return msg;
+        }).map(msg => {
+          const msgKeys = msg.message ? Object.keys(msg.message).filter(k => k !== "enc") : [];
+          const jid = msg.key?.remoteJid || "";
+          if (
+            messageUpsert.type === "notify" &&
+            !msg.messageStubType &&
+            !msg.key?.fromMe &&
+            jid !== "status@broadcast" &&
+            !jid.endsWith("@newsletter") &&
+            (!msg.message || msgKeys.length === 0)
+          ) {
+            logger.info(`[viewOnce] Mensaje notify sin contenido recibido (${msg.key?.id}) para ${jid}, generando aviso informativo.`);
+            return {
+              ...msg,
+              message: {
+                conversation:
+                  "_🔒Recibiste un mensaje de visualización única. Para mayor privacidad, solo puedes abrirlo en tu teléfono._"
+              }
+            };
+          }
           return msg;
         });
 
