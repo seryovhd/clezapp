@@ -61,6 +61,7 @@ const useStyles = makeStyles((theme) => ({
     margin: "2px 6px",
     width: "calc(100% - 12px)",
     boxSizing: "border-box",
+    overflow: "hidden",
     transition: "background-color 0.15s ease",
     "&:hover": {
       backgroundColor: (theme.palette?.type || theme.mode) === 'dark' ? "#202c33" : "#f5f6f6",
@@ -117,11 +118,11 @@ const useStyles = makeStyles((theme) => ({
     overflow: "hidden",
   },
   listItemTextCustom: {
-    marginRight: 98,
+    marginRight: 130,
     minWidth: 0,
     overflow: "hidden",
     [theme.breakpoints.down("xs")]: {
-      marginRight: 80,
+      marginRight: 108,
     },
   },
   secondaryInfoCol: {
@@ -387,6 +388,11 @@ const useStyles = makeStyles((theme) => ({
     height: 48,
     fontSize: "1.4rem",
     border: "2px solid #007bdb", // ejemplo
+    [theme.breakpoints.down("xs")]: {
+      width: 40,
+      height: 40,
+      fontSize: "1.15rem",
+    },
   },
   botonAceptarEstiloImagen: {
     backgroundColor: "#0d6efd",
@@ -404,25 +410,33 @@ const useStyles = makeStyles((theme) => ({
     "&:hover": {
       backgroundColor: "#0b5ed7",
     },
+    [theme.breakpoints.down("xs")]: {
+      padding: "6px 10px",
+      minWidth: 0,
+      fontSize: "0.7rem",
+    },
   },
   botonCerrarEstiloImagen: {
-    marginTop: 25,
     background: theme.palette.type === 'dark' ? '#9E9E9E' : '#e0e0e0',
     color: theme.palette.type === 'dark' ? '#000' : '#373a3c',
     fontWeight: "bold",
+    height: "100%",
     textTransform: "uppercase",
-    fontSize: "0.6rem",
+    padding: "6px 20px",
+    borderRadius: "0px 8px 8px 0px",
+    fontSize: "0.75rem",
     boxShadow: "0px 3px 6px rgba(0,0,0,0.2)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    borderTopRightRadius: 8,
-    borderBottomRightRadius: 8,
-    minWidth: 50,
-    padding: "3px 8px",
     "&:hover": {
       backgroundColor: "#F44336",
       color: "#fff",
+    },
+    [theme.breakpoints.down("xs")]: {
+      padding: "6px 10px",
+      minWidth: 0,
+      fontSize: "0.68rem",
     },
   }
 }));
@@ -890,10 +904,10 @@ const TicketListItemCustom = ({ ticket }) => {
           }
         />
         <ListItemSecondaryAction style={{
-          right: 0,
-          top: 0,
+          right: 6,
+          top: 2,
           transform: "none",
-          height: "100%",
+          height: "calc(100% - 4px)",
           display: "flex",
           alignItems: "stretch"
         }}>
@@ -981,7 +995,7 @@ const TicketListItemCustom = ({ ticket }) => {
               </Tooltip>
             )}
           </div>
-          <Box>
+          <Box display="flex" alignItems="stretch">
             {ticket.status === "pending" && !ticket.isGroup && (
               <Button
                 variant="contained"
@@ -999,8 +1013,9 @@ const TicketListItemCustom = ({ ticket }) => {
                 size="small"
                 onClick={() => handleCloseTicket(ticket.id)}
                 className={classes.botonCerrarEstiloImagen}
+                fullWidth
               >
-                <span style={{ fontSize: "0.7rem", fontWeight: "bold" }}>Cerrar</span>
+                <span style={{ fontSize: "0.75rem", fontWeight: "bold" }}>Cerrar</span>
               </Button>
             )}
             {/* Otros botones si necesitas */}

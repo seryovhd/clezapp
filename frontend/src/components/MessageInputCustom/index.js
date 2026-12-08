@@ -261,7 +261,7 @@ const useStyles = makeStyles((theme) => ({
     bottom: 'calc(100% + 6px)',
     left: '10px',
     right: '10px',
-    maxHeight: '340px',
+    maxHeight: 'min(340px, 45vh)',
     backgroundColor: theme.palette.type === 'dark' ? '#111b21' : '#ffffff',
     borderRadius: '12px',
     boxShadow: '0 8px 32px rgba(0, 0, 0, 0.45)',
@@ -271,6 +271,11 @@ const useStyles = makeStyles((theme) => ({
     flexDirection: 'column',
     overflow: 'hidden',
     animation: '$fadeIn 0.15s ease-out',
+    [theme.breakpoints.down('xs')]: {
+      left: '6px',
+      right: '6px',
+      maxHeight: 'min(220px, 38vh)',
+    },
   },
   '@keyframes fadeIn': {
     from: {
@@ -288,20 +293,33 @@ const useStyles = makeStyles((theme) => ({
     justifyContent: 'space-between',
     padding: '10px 14px 6px 14px',
     borderBottom: theme.palette.type === 'dark' ? '1px solid rgba(255, 255, 255, 0.06)' : '1px solid rgba(0, 0, 0, 0.06)',
+    flexShrink: 0,
+    [theme.breakpoints.down('xs')]: {
+      padding: '6px 10px 4px 10px',
+    },
   },
   floatingHeaderTitle: {
     fontSize: '0.85rem',
     fontWeight: 600,
     color: theme.palette.type === 'dark' ? '#8696a0' : '#54656f',
     letterSpacing: '0.3px',
+    [theme.breakpoints.down('xs')]: {
+      fontSize: '0.78rem',
+    },
   },
   floatingList: {
     overflowY: 'auto',
     padding: '6px 8px',
     margin: 0,
     listStyle: 'none',
-    maxHeight: '280px',
+    flex: 1,
+    minHeight: 0,
+    maxHeight: 'min(280px, 36vh)',
     ...theme.scrollbarStyles,
+    [theme.breakpoints.down('xs')]: {
+      padding: '4px 6px',
+      maxHeight: 'min(175px, 30vh)',
+    },
   },
   floatingItem: {
     padding: '8px 12px',
@@ -314,6 +332,11 @@ const useStyles = makeStyles((theme) => ({
     gap: '3px',
     '&:hover': {
       backgroundColor: theme.palette.type === 'dark' ? '#182229' : '#f0f2f5',
+    },
+    [theme.breakpoints.down('xs')]: {
+      padding: '6px 8px',
+      margin: '2px 0',
+      gap: '2px',
     },
   },
   floatingItemSelected: {
