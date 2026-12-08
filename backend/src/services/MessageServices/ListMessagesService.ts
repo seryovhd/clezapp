@@ -138,10 +138,19 @@ const ListMessagesService = async ({
     messages.pop();
   }
 
+  const formattedMessages = messages.reverse().map((msg: any) => {
+    const plain = typeof msg.toJSON === "function" ? msg.toJSON() : { ...msg };
+    plain.isGif = Boolean(
+      typeof plain.dataJson === "string" && plain.dataJson.includes('"gifPlayback":true')
+    );
+    delete plain.dataJson;
+    return plain;
+  });
+
   return {
-    messages: messages.reverse(),
+    messages: formattedMessages,
     ticket,
-    count: messages.length,
+    count: formattedMessages.length,
     hasMore
   };
 };

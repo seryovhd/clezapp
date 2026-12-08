@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/node";
 import cookieParser from "cookie-parser";
 import cors from "cors";
+import compression from "compression";
 import express, { NextFunction, Request, Response } from "express";
 import "express-async-errors";
 import "reflect-metadata";
@@ -77,6 +78,7 @@ app.use(
 );
 
 app.use(cookieParser());
+app.use(compression());
 app.use(express.json());
 app.use("/public", (req, res, next) => {
   if (req.query.thumb === "1" || req.query.thumb === "true") {
@@ -84,7 +86,13 @@ app.use("/public", (req, res, next) => {
   }
   next();
 });
-app.use("/public", express.static(uploadConfig.directory));
+app.use(
+  "/public",
+  express.static(uploadConfig.directory, {
+    maxAge: "7d",
+    etag: true
+  })
+);
 app.use(routes);
 
 app.use(Sentry.Handlers.errorHandler());

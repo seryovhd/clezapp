@@ -43,16 +43,12 @@ const ShowTicketUUIDService = async (uuid: string): Promise<Ticket> => {
           // Campos WhatsApp Business
           "phoneNumberId",
           "businessAccountId",
-          "businessAccessToken",
           "businessName",
           "businessVerificationStatus",
           // Campos Facebook
           "facebookPageId",
-          "facebookAccessToken",
           "facebookPageName",
           // Campos generales
-          "token",
-          "qrcode",
           "promptId"
         ]
       },

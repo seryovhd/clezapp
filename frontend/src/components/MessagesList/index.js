@@ -942,6 +942,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
         return <AudioModal url={message.mediaUrl} />;
       } else if (message.mediaType === "video") {
         const isGif = Boolean(
+          message.isGif ||
           message.body?.toLowerCase() === "gif" ||
           message.mediaUrl?.toLowerCase().endsWith(".gif") ||
           (typeof message.dataJson === "string" && message.dataJson.includes('"gifPlayback":true'))
