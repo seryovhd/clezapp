@@ -70,14 +70,16 @@ const CampaignReport = () => {
 
   useEffect(() => {
     if (mounted.current && has(campaign, "shipping")) {
-      if (has(campaign, "contactList")) {
-        const contactList = get(campaign, "contactList");
+      const contactList = get(campaign, "contactList");
+      if (contactList && Array.isArray(contactList.contacts)) {
         const valids = contactList.contacts.filter((c) => c.isWhatsappValid);
         setValidContacts(valids.length);
+      } else {
+        setValidContacts(0);
       }
 
-      if (has(campaign, "shipping")) {
-        const contacts = get(campaign, "shipping");
+      const contacts = get(campaign, "shipping");
+      if (Array.isArray(contacts)) {
         const delivered = contacts.filter((c) => !isNull(c.deliveredAt));
         const confirmationRequested = contacts.filter(
           (c) => !isNull(c.confirmationRequestedAt)
@@ -88,13 +90,12 @@ const CampaignReport = () => {
         setDelivered(delivered.length);
         setConfirmationRequested(confirmationRequested.length);
         setConfirmed(confirmed.length);
-        setDelivered(delivered.length);
       }
     }
   }, [campaign]);
 
   useEffect(() => {
-    setPercent((delivered / validContacts) * 100);
+    setPercent(validContacts > 0 ? (delivered / validContacts) * 100 : 0);
   }, [delivered, validContacts]);
 
   useEffect(() => {
@@ -130,11 +131,11 @@ const CampaignReport = () => {
   const formatStatus = (val) => {
     switch (val) {
       case "INATIVA":
-        return "Inativa";
+        return "Inactiva";
       case "PROGRAMADA":
         return "Programada";
       case "EM_ANDAMENTO":
-        return "Em Andamento";
+        return "En curso";
       case "CANCELADA":
         return "Cancelada";
       case "FINALIZADA":
@@ -149,13 +150,13 @@ const CampaignReport = () => {
       <MainHeader>
         <Grid style={{ width: "99.6%" }} container>
           <Grid xs={12} item>
-            <Title>Relatório da {campaign.name || "Campanha"}</Title>
+            <Title>Informe de {campaign.name || "Campaña"}</Title>
           </Grid>
         </Grid>
       </MainHeader>
       <Paper className={classes.mainPaper} variant="outlined">
         <Typography variant="h6" component="h2">
-          Status: {formatStatus(campaign.status)} {delivered} de {validContacts}
+          Estado: {formatStatus(campaign.status)} — {delivered} de {validContacts}
         </Typography>
         <Grid spacing={2} container>
           <Grid xs={12} item>
@@ -168,7 +169,7 @@ const CampaignReport = () => {
           <Grid xs={12} md={4} item>
             <CardCounter
               icon={<GroupIcon fontSize="inherit" />}
-              title="Contatos Válidos"
+              title="Contactos válidos"
               value={validContacts}
               loading={loading}
             />
@@ -196,7 +197,7 @@ const CampaignReport = () => {
           <Grid xs={12} md={4} item>
             <CardCounter
               icon={<CheckCircleIcon fontSize="inherit" />}
-              title="Entregues"
+              title="Entregados"
               value={delivered}
               loading={loading}
             />
@@ -205,7 +206,7 @@ const CampaignReport = () => {
             <Grid xs={12} md={4} item>
               <CardCounter
                 icon={<WhatsAppIcon fontSize="inherit" />}
-                title="Conexão"
+                title="Conexión"
                 value={campaign.whatsapp.name}
                 loading={loading}
               />
@@ -215,7 +216,7 @@ const CampaignReport = () => {
             <Grid xs={12} md={4} item>
               <CardCounter
                 icon={<ListAltIcon fontSize="inherit" />}
-                title="Lista de Contatos"
+                title="Lista de contactos"
                 value={campaign.contactList.name}
                 loading={loading}
               />
@@ -224,7 +225,7 @@ const CampaignReport = () => {
           <Grid xs={12} md={4} item>
             <CardCounter
               icon={<ScheduleIcon fontSize="inherit" />}
-              title="Agendamento"
+              title="Programación"
               value={datetimeToClient(campaign.scheduledAt)}
               loading={loading}
             />
@@ -232,7 +233,7 @@ const CampaignReport = () => {
           <Grid xs={12} md={4} item>
             <CardCounter
               icon={<EventAvailableIcon fontSize="inherit" />}
-              title="Conclusão"
+              title="Finalización"
               value={datetimeToClient(campaign.completedAt)}
               loading={loading}
             />

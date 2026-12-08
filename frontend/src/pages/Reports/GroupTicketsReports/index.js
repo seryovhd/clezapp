@@ -250,9 +250,9 @@ const GroupTicketsReports = () => {
             <TableHead>
               <TableRow>
                 <TableCell align="center"> Ticket </TableCell>
-                <TableCell align="center"> Contato </TableCell>
+                <TableCell align="center"> Contacto </TableCell>
                 <TableCell align="center"> WhatsApp </TableCell>
-                <TableCell align="center"> Data Abertura </TableCell>
+                <TableCell align="center"> Fecha apertura </TableCell>
                 <TableCell align="center"> Fecha última actualización </TableCell>
                 <TableCell align="center"> Quem atendeu </TableCell>
                 <TableCell align="center"> Status </TableCell>

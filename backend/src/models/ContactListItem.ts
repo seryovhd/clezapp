@@ -9,7 +9,8 @@ import {
   AllowNull,
   Default,
   ForeignKey,
-  BelongsTo
+  BelongsTo,
+  DataType
 } from "sequelize-typescript";
 import Company from "./Company";
 import ContactList from "./ContactList";
@@ -36,6 +37,10 @@ class ContactListItem extends Model<ContactListItem> {
 
   @Column
   isWhatsappValid: boolean;
+
+  @Default({})
+  @Column({ type: DataType.JSONB })
+  customVariables: Record<string, any>;
 
   @CreatedAt
   createdAt: Date;

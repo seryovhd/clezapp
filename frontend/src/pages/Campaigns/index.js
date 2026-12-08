@@ -28,7 +28,7 @@ import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
 import Title from "../../components/Title";
 
-import { Grid } from "@material-ui/core";
+import { Grid, LinearProgress, Box, Typography } from "@material-ui/core";
 import { isArray } from "lodash";
 import CampaignModal from "../../components/CampaignModal";
 import ConfirmationModal from "../../components/ConfirmationModal";
@@ -133,7 +133,7 @@ const Campaigns = () => {
 
     socket.on(`company-${companyId}-campaign`, (data) => {
       if (data.action === "update" || data.action === "create") {
-        dispatch({ type: "UPDATE_CAMPAIGNS", payload: data.record });
+        fetchCampaigns();
       }
       if (data.action === "delete") {
         dispatch({ type: "DELETE_CAMPAIGN", payload: +data.id });
@@ -203,11 +203,11 @@ const Campaigns = () => {
   const formatStatus = (val) => {
     switch (val) {
       case "INATIVA":
-        return "Inativa";
+        return "Inactiva";
       case "PROGRAMADA":
         return "Programada";
       case "EM_ANDAMENTO":
-        return "Em Andamento";
+        return "En curso";
       case "CANCELADA":
         return "Cancelada";
       case "FINALIZADA":
@@ -229,6 +229,10 @@ const Campaigns = () => {
   };
 
   const restartCampaign = async (campaign) => {
+    if (!campaign?.whatsappId) {
+      toast.error("Debes asignar una conexión a la campaña antes de iniciarla");
+      return;
+    }
     try {
       await api.post(`/campaigns/${campaign.id}/restart`);
       toast.success(i18n.t("campaigns.toasts.restart"));
@@ -316,6 +320,9 @@ const Campaigns = () => {
                 {i18n.t("campaigns.table.status")}
               </TableCell>
               <TableCell align="center">
+                Progreso
+              </TableCell>
+              <TableCell align="center">
                 {i18n.t("campaigns.table.contactList")}
               </TableCell>
               <TableCell align="center">
@@ -343,25 +350,48 @@ const Campaigns = () => {
                   <TableCell align="center">
                     {formatStatus(campaign.status)}
                   </TableCell>
+                  <TableCell align="center" style={{ minWidth: 160 }}>
+                    {campaign.totalContacts > 0 ? (
+                      <Box>
+                        <Typography variant="caption" style={{ display: "block", fontWeight: 600 }}>
+                          {campaign.deliveredCount || 0} / {campaign.totalContacts} enviados ({campaign.progressPercent || 0}%)
+                        </Typography>
+                        <LinearProgress
+                          variant="determinate"
+                          value={campaign.progressPercent || 0}
+                          style={{ height: 6, borderRadius: 4, marginTop: 3 }}
+                        />
+                        {campaign.pendingCount > 0 && campaign.status === "EM_ANDAMENTO" && (
+                          <Typography variant="caption" color="textSecondary">
+                            Restantes: {campaign.pendingCount}
+                          </Typography>
+                        )}
+                      </Box>
+                    ) : (
+                      <Typography variant="caption" color="textSecondary">
+                        Sin contactos
+                      </Typography>
+                    )}
+                  </TableCell>
                   <TableCell align="center">
                     {campaign.contactListId
                       ? campaign.contactList.name
-                      : "Não definida"}
+                      : "No definida"}
                   </TableCell>
                   <TableCell align="center">
                     {campaign.whatsappId
                       ? campaign.whatsapp.name
-                      : "Não definido"}
+                      : "No definido"}
                   </TableCell>
                   <TableCell align="center">
                     {campaign.scheduledAt
                       ? datetimeToClient(campaign.scheduledAt)
-                      : "Sem agendamento"}
+                      : "Sin programación"}
                   </TableCell>
                   <TableCell align="center">
                     {campaign.completedAt
                       ? datetimeToClient(campaign.completedAt)
-                      : "Não concluída"}
+                      : "No finalizada"}
                   </TableCell>
                   {/* <TableCell align="center">
                     {campaign.confirmation ? "Habilitada" : "Desabilitada"}
@@ -370,16 +400,17 @@ const Campaigns = () => {
                     {campaign.status === "EM_ANDAMENTO" && (
                       <IconButton
                         onClick={() => cancelCampaign(campaign)}
-                        title="Parar Campanha"
+                        title="Detener campaña"
                         size="small"
                       >
                         <PauseCircleOutlineIcon />
                       </IconButton>
                     )}
-                    {campaign.status === "CANCELADA" && (
+                    {["INATIVA", "PROGRAMADA", "CANCELADA"].includes(campaign.status) && (
                       <IconButton
                         onClick={() => restartCampaign(campaign)}
-                        title="Parar Campanha"
+                        title="Iniciar campaña ahora"
+                        color="primary"
                         size="small"
                       >
                         <PlayCircleOutlineIcon />

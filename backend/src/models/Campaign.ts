@@ -8,7 +8,9 @@ import {
   AutoIncrement,
   ForeignKey,
   BelongsTo,
-  HasMany
+  HasMany,
+  DataType,
+  Default
 } from "sequelize-typescript";
 import CampaignShipping from "./CampaignShipping";
 import Company from "./Company";
@@ -67,6 +69,27 @@ class Campaign extends Model<Campaign> {
 
   @Column
   mediaName: string;
+
+  @Default(15)
+  @Column
+  messageInterval: number;
+
+  @Default(10)
+  @Column
+  longerIntervalAfter: number;
+
+  @Default(60)
+  @Column
+  greaterInterval: number;
+
+  @Default([])
+  @Column({ type: DataType.JSONB })
+  mediaFiles: Array<{
+    filename: string;
+    originalName: string;
+    mimetype: string;
+    size: number;
+  }>;
 
   @Column
   scheduledAt: Date;

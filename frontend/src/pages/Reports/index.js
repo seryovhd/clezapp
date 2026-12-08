@@ -14,17 +14,17 @@ const Reports = () => {
   return (
     <MainContainer>
       <MainHeader>
-        <Title>Relatórios</Title>
+        <Title>Informes</Title>
       </MainHeader>
       <Grid container spacing={4} sx={{ overflowY: 'unset' }}>
         <Grid item xs={6}>
           <ReportsContainer
-            title="Atendimentos"
+            title="Atenciones"
             links={reportsRoutes.tickets}
           />
         </Grid>
         <Grid item xs={6}>
-          <ReportsContainer title="Pesquisas" links={reportsRoutes.research} />
+          <ReportsContainer title="Encuestas" links={reportsRoutes.research} />
         </Grid>
         <Grid item xs={6}>
           <ReportsContainer title="Grupos" links={reportsRoutes.groups} />

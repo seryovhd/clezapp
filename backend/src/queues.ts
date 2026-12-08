@@ -28,6 +28,8 @@ import ShowFileService from "./services/FileServices/ShowService";
 import SendWhatsAppMedia, { getMessageOptions } from "./services/WbotServices/SendWhatsAppMedia";
 import { ClosedAllOpenTickets } from "./services/WbotServices/wbotClosedTickets";
 import { processAIInactivityForCompany } from "./services/IntegrationsServices/AIService";
+import { CancelService } from "./services/CampaignService/CancelService";
+import { EvolutionApiService } from "./services/EvolutionApiServices/EvolutionApiService";
 import { IdentityResolverService } from "./services/IdentityServices/IdentityResolverService";
 import FindOrCreateTicketService from "./services/TicketServices/FindOrCreateTicketService";
 const fs = require('fs');
@@ -571,7 +573,7 @@ async function getCampaign(id) {
 
 async function getContact(id) {
   return await ContactListItem.findByPk(id, {
-    attributes: ["id", "name", "number", "email"]
+    attributes: ["id", "name", "number", "email", "customVariables"]
   });
 }
 
@@ -691,29 +693,76 @@ function getCampaignValidConfirmationMessages(campaign) {
   return messages;
 }
 
+function processSpintax(text: string): string {
+  if (!text || typeof text !== "string") return text;
+  let result = text;
+  const doubleSpintaxRegex = /\{\{([^{}]+\|[^{}]+)\}\}/;
+  const singleSpintaxRegex = /\{([^{}]+\|[^{}]+)\}/;
+  let guard = 0;
+  while (doubleSpintaxRegex.test(result) && guard < 20) {
+    result = result.replace(doubleSpintaxRegex, (_, group: string) => {
+      const options = group.split("|");
+      return options[Math.floor(Math.random() * options.length)];
+    });
+    guard += 1;
+  }
+  guard = 0;
+  while (singleSpintaxRegex.test(result) && guard < 20) {
+    result = result.replace(singleSpintaxRegex, (_, group: string) => {
+      const options = group.split("|");
+      return options[Math.floor(Math.random() * options.length)];
+    });
+    guard += 1;
+  }
+  return result;
+}
+
 function getProcessedMessage(msg: string, variables: any[], contact: any) {
-  let finalMessage = msg;
+  let finalMessage = msg || "";
 
   if (finalMessage.includes("{nome}")) {
-    finalMessage = finalMessage.replace(/{nome}/g, contact.name);
+    finalMessage = finalMessage.replace(/{nome}/g, contact.name || "");
   }
 
   if (finalMessage.includes("{email}")) {
-    finalMessage = finalMessage.replace(/{email}/g, contact.email);
+    finalMessage = finalMessage.replace(/{email}/g, contact.email || "");
   }
 
   if (finalMessage.includes("{numero}")) {
-    finalMessage = finalMessage.replace(/{numero}/g, contact.number);
+    finalMessage = finalMessage.replace(/{numero}/g, contact.number || "");
   }
 
-  variables.forEach(variable => {
-    if (finalMessage.includes(`{${variable.key}}`)) {
-      const regex = new RegExp(`{${variable.key}}`, "g");
-      finalMessage = finalMessage.replace(regex, variable.value);
+  const customVars: Record<string, any> =
+    contact?.customVariables && typeof contact.customVariables === "object"
+      ? contact.customVariables
+      : {};
+
+  finalMessage = finalMessage.replace(/\[\[([^\]]+)\]\]/g, (full, rawKey) => {
+    const key = String(rawKey || "").trim();
+    if (key in customVars) return String(customVars[key] ?? "");
+    const lowerKey = key.toLowerCase();
+    const matchedKey = Object.keys(customVars).find(
+      k => k.trim().toLowerCase() === lowerKey
+    );
+    if (matchedKey) return String(customVars[matchedKey] ?? "");
+    if (["nombre", "nombres", "name", "nome"].includes(lowerKey)) return contact.name || "";
+    if (["numero", "número", "number", "telefono", "teléfono", "celular"].includes(lowerKey)) {
+      return contact.number || "";
     }
+    if (["email", "correo", "mail"].includes(lowerKey)) return contact.email || "";
+    return full;
   });
 
-  return finalMessage;
+  if (Array.isArray(variables)) {
+    variables.forEach(variable => {
+      if (finalMessage.includes(`{${variable.key}}`)) {
+        const regex = new RegExp(`{${variable.key}}`, "g");
+        finalMessage = finalMessage.replace(regex, variable.value);
+      }
+    });
+  }
+
+  return processSpintax(finalMessage);
 }
 
 export function randomValue(min, max) {
@@ -767,26 +816,43 @@ async function handleProcessCampaign(job) {
           variables: settings.variables,
         }));
 
-        // const baseDelay = job.data.delay || 0;
-        const longerIntervalAfter = parseToMilliseconds(settings.longerIntervalAfter);
-        const greaterInterval = parseToMilliseconds(settings.greaterInterval);
-        const messageInterval = settings.messageInterval;
+        const messageIntervalSec = Math.max(
+          0,
+          Number(settings.messageInterval ?? campaign.messageInterval ?? 15)
+        );
+        const longerIntervalAfterCount = Math.max(
+          0,
+          Number(settings.longerIntervalAfter ?? campaign.longerIntervalAfter ?? 10)
+        );
+        const greaterIntervalSec = Math.max(
+          0,
+          Number(settings.greaterInterval ?? campaign.greaterInterval ?? 60)
+        );
 
-        let baseDelay = campaign.scheduledAt;
+        let baseDelay = campaign.scheduledAt ? new Date(campaign.scheduledAt) : new Date();
+        if (baseDelay.getTime() < Date.now()) {
+          baseDelay = new Date();
+        }
 
         const queuePromises = [];
         for (let i = 0; i < contactData.length; i++) {
-          baseDelay = addSeconds(baseDelay, i > longerIntervalAfter ? greaterInterval : messageInterval);
+          const jitter = messageIntervalSec >= 5 ? (Math.floor(Math.random() * 5) - 2) : 0;
+          const stepSec = Math.max(1, messageIntervalSec + jitter);
+          baseDelay = addSeconds(baseDelay, stepSec);
+
+          if (longerIntervalAfterCount > 0 && i > 0 && i % longerIntervalAfterCount === 0) {
+            baseDelay = addSeconds(baseDelay, greaterIntervalSec);
+          }
 
           const { contactId, campaignId, variables } = contactData[i];
-          const delay = calculateDelay(i, baseDelay, longerIntervalAfter, greaterInterval, messageInterval);
+          const delay = Math.max(0, differenceInSeconds(baseDelay, new Date()) * 1000);
           const queuePromise = campaignQueue.add(
             "PrepareContact",
             { contactId, campaignId, variables, delay },
             { removeOnComplete: true }
           );
           queuePromises.push(queuePromise);
-          logger.info(`📤 REGISTRO ENVIADO A LA FILA DE DISPARO: CAMPAÑA=${campaign.id}; CONTACTO=${contacts[i].name}; ⏱️ RETRASO=${delay}`);
+          logger.info(`📤 REGISTRO ENVIADO A LA FILA DE DISPARO: CAMPAÑA=${campaign.id}; CONTACTO=${contacts[i].name}; ⏱️ RETRASO=${delay}ms`);
         }
         await Promise.all(queuePromises);
         await campaign.update({ status: "EM_ANDAMENTO" });
@@ -883,30 +949,94 @@ async function handlePrepareContact(job) {
   }
 }
 
+async function sendMediaPathDual(
+  isEvolution: boolean,
+  wbot: any,
+  whatsapp: Whatsapp,
+  chatId: string,
+  number: string,
+  filePath: string,
+  fileName: string,
+  mimeTypeHint?: string
+) {
+  if (!fs.existsSync(filePath)) {
+    logger.warn(`[Campaign] Archivo no encontrado en servidor: ${filePath}`);
+    return;
+  }
+
+  if (isEvolution) {
+    const detectedMime = mimeTypeHint || mime.lookup(filePath) || "application/octet-stream";
+    let mediaType: "image" | "video" | "audio" | "document" = "document";
+    if (detectedMime.startsWith("image/")) mediaType = "image";
+    else if (detectedMime.startsWith("video/")) mediaType = "video";
+    else if (detectedMime.startsWith("audio/")) mediaType = "audio";
+
+    const base64Data = fs.readFileSync(filePath).toString("base64");
+    await EvolutionApiService.sendMediaMessage(whatsapp, number, {
+      media: base64Data,
+      mediaType,
+      fileName: fileName || path.basename(filePath),
+      mimetype: detectedMime
+    });
+  } else {
+    const options = await getMessageOptions(fileName || path.basename(filePath), filePath);
+    if (Object.keys(options).length) {
+      await wbot.sendMessage(chatId, { ...options });
+    }
+  }
+}
+
 async function handleDispatchCampaign(job) {
   try {
     const { data } = job;
     const { campaignShippingId, campaignId }: DispatchCampaignData = data;
     const campaign = await getCampaign(campaignId);
-    const wbot = await GetWhatsappWbot(campaign.whatsapp);
 
-    if (!wbot) {
-      logger.error(`❌ CAMPAIGNQUEUE -> DISPATCHCAMPAIGN -> ERROR: WBOT NO ENCONTRADO`);
-      return;
-    }
-
-    if (!campaign.whatsapp) {
+    if (!campaign || !campaign.whatsapp) {
       logger.error(`❌ CAMPAIGNQUEUE -> DISPATCHCAMPAIGN -> ERROR: WHATSAPP NO ENCONTRADO`);
       return;
     }
-    
-    if (!wbot?.user?.id) {
-      logger.error(`❌ CAMPAIGNQUEUE -> DISPATCHCAMPAIGN -> ERROR: USUARIO WBOT NO ENCONTRADO`);
+
+    const pauseCampaignOnDisconnect = async (reason: string) => {
+      logger.warn(`⏸️ [Campaign ${campaignId}] Pausando campaña por desconexión (${reason})`);
+      try {
+        await CancelService(campaign.id);
+        await campaign.reload();
+        const io = getIO();
+        io.to(`company-${campaign.companyId}-mainchannel`).emit(`company-${campaign.companyId}-campaign`, {
+          action: "update",
+          record: campaign
+        });
+      } catch (pauseErr) {
+        logger.error(`[Campaign ${campaignId}] Error al pausar campaña:`, pauseErr);
+      }
+    };
+
+    if (campaign.whatsapp.status && campaign.whatsapp.status !== "CONNECTED") {
+      await pauseCampaignOnDisconnect(`status=${campaign.whatsapp.status}`);
       return;
     }
-    
-    logger.info(`🚀 DISPARO DE CAMPAÑA SOLICITADO: CAMPAÑA=${campaignId}; REGISTRO=${campaignShippingId}`);
-    
+
+    const isEvolution =
+      campaign.whatsapp.connectionType === "evolution" ||
+      campaign.whatsapp.type === "evolution";
+
+    let wbot: any = null;
+    if (!isEvolution) {
+      try {
+        wbot = await GetWhatsappWbot(campaign.whatsapp);
+      } catch (wbotErr: any) {
+        await pauseCampaignOnDisconnect(wbotErr?.message || "ERR_WAPP_NOT_INITIALIZED");
+        return;
+      }
+      if (!wbot || !wbot?.user?.id) {
+        await pauseCampaignOnDisconnect("WBOT_USER_MISSING");
+        return;
+      }
+    }
+
+    logger.info(`🚀 DISPARO DE CAMPAÑA SOLICITADO (${isEvolution ? "Evolution" : "Baileys"}): CAMPAÑA=${campaignId}; REGISTRO=${campaignShippingId}`);
+
     const campaignShipping = await CampaignShipping.findByPk(
       campaignShippingId,
       {
@@ -917,39 +1047,80 @@ async function handleDispatchCampaign(job) {
     const chatId = `${campaignShipping.number}@s.whatsapp.net`;
 
     if (campaign.confirmation && campaignShipping.confirmation === null) {
-      await wbot.sendMessage(chatId, {
-        text: campaignShipping.confirmationMessage
-      });
+      if (isEvolution) {
+        await EvolutionApiService.sendTextMessage(
+          campaign.whatsapp,
+          campaignShipping.number,
+          campaignShipping.confirmationMessage
+        );
+      } else {
+        await wbot.sendMessage(chatId, {
+          text: campaignShipping.confirmationMessage
+        });
+      }
       await campaignShipping.update({ confirmationRequestedAt: moment() });
     } else {
-      await wbot.sendMessage(chatId, {
-        text: campaignShipping.message
-      });
+      if (isEvolution) {
+        await EvolutionApiService.sendTextMessage(
+          campaign.whatsapp,
+          campaignShipping.number,
+          campaignShipping.message
+        );
+      } else {
+        await wbot.sendMessage(chatId, {
+          text: campaignShipping.message
+        });
+      }
+
+      if (Array.isArray(campaign.mediaFiles) && campaign.mediaFiles.length > 0) {
+        const campFolder = path.resolve(__dirname, "..", "public", `company${campaign.companyId}`, "campaigns");
+        for (const mf of campaign.mediaFiles) {
+          await sendMediaPathDual(
+            isEvolution,
+            wbot,
+            campaign.whatsapp,
+            chatId,
+            campaignShipping.number,
+            path.join(campFolder, mf.filename),
+            mf.originalName || mf.filename,
+            mf.mimetype
+          );
+        }
+      }
 
       if (!isNil(campaign.fileListId)) {
         try {
           const publicFolder = path.resolve(__dirname, "..", "public", `company${campaign.companyId}`);
           const files = await ShowFileService(campaign.fileListId, campaign.companyId);
           const folder = path.resolve(publicFolder, "fileList", String(files.id));
-      
-          for (const [index, file] of files.options.entries()) {
-            const options = await getMessageOptions(file.path, path.resolve(folder, file.path), file.name);
-            await wbot.sendMessage(chatId, { ...options });
+
+          for (const [, file] of files.options.entries()) {
+            await sendMediaPathDual(
+              isEvolution,
+              wbot,
+              campaign.whatsapp,
+              chatId,
+              campaignShipping.number,
+              path.resolve(folder, file.path),
+              file.name || file.path
+            );
           }
-        } finally {
-          // Caso precise executar alguma ação independentemente de erro
+        } catch (fileErr) {
+          logger.warn(`[Campaign] Error enviando fileList:`, fileErr);
         }
       }
-      
 
       if (campaign.mediaPath) {
-        //const filePath = path.resolve("public", campaign.mediaPath);
         const filePath = path.resolve(`public/company${campaign.companyId}`, campaign.mediaPath);
-        //const options = await getMessageOptions(campaign.mediaName, filePath);
-        const options = await getMessageOptions(campaign.mediaName, filePath);
-        if (Object.keys(options).length) {
-          await wbot.sendMessage(chatId, { ...options });
-        }
+        await sendMediaPathDual(
+          isEvolution,
+          wbot,
+          campaign.whatsapp,
+          chatId,
+          campaignShipping.number,
+          filePath,
+          campaign.mediaName
+        );
       }
       await campaignShipping.update({ deliveredAt: moment() });
     }

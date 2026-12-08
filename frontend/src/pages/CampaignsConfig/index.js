@@ -46,8 +46,8 @@ const useStyles = makeStyles((theme) => ({
 }));
 
 const initialSettings = {
-  messageInterval: 20,
-  longerIntervalAfter: 20,
+  messageInterval: 15,
+  longerIntervalAfter: 10,
   greaterInterval: 60,
   variables: [],
 };
@@ -83,7 +83,10 @@ const CampaignsConfig = () => {
 
   const handleOnChangeSettings = (e) => {
     const changedProp = {};
-    changedProp[e.target.name] = e.target.value;
+    const { name, value } = e.target;
+    changedProp[name] = ["messageInterval", "longerIntervalAfter", "greaterInterval"].includes(name)
+      ? Math.max(0, Number(value) || 0)
+      : value;
     setSettings((prev) => ({ ...prev, ...changedProp }));
   };
 
@@ -133,96 +136,46 @@ const CampaignsConfig = () => {
         <Box className={classes.tabPanelsContainer}>
           <Grid spacing={2} container>
             <Grid xs={12} item>
-              <Typography component={"h3"}>Intervalos</Typography>
+              <Typography component={"h3"}>Configuración Global de Envíos y Delays</Typography>
             </Grid>
             <Grid xs={12} md={4} item>
-              <FormControl
+              <TextField
+                label="Delay entre envíos (segundos)"
+                name="messageInterval"
+                type="number"
+                inputProps={{ min: 0 }}
                 variant="outlined"
-                className={classes.formControl}
                 fullWidth
-              >
-                <InputLabel id="messageInterval-label">
-                  Intervalo de activación aleatorio
-                </InputLabel>
-                <Select
-                  name="messageInterval"
-                  id="messageInterval"
-                  labelId="messageInterval-label"
-                  label="Intervalo Randômico de Disparo"
-                  value={settings.messageInterval}
-                  onChange={(e) => handleOnChangeSettings(e)}
-                >
-                  <MenuItem value={0}>Sin descanso</MenuItem>
-                  <MenuItem value={5}>5 segundos</MenuItem>
-                  <MenuItem value={10}>10 segundos</MenuItem>
-                  <MenuItem value={15}>15 segundos</MenuItem>
-                  <MenuItem value={20}>20 segundos</MenuItem>
-                </Select>
-              </FormControl>
+                value={settings.messageInterval ?? 15}
+                onChange={handleOnChangeSettings}
+                helperText="Tiempo de espera después de enviar cada mensaje"
+              />
             </Grid>
             <Grid xs={12} md={4} item>
-              <FormControl
+              <TextField
+                label="Pausar cada X envíos (cantidad)"
+                name="longerIntervalAfter"
+                type="number"
+                inputProps={{ min: 0 }}
                 variant="outlined"
-                className={classes.formControl}
                 fullWidth
-              >
-                <InputLabel id="longerIntervalAfter-label">
-                  Intervalo mayor después
-                </InputLabel>
-                <Select
-                  name="longerIntervalAfter"
-                  id="longerIntervalAfter"
-                  labelId="longerIntervalAfter-label"
-                  label="Intervalo Maior Após"
-                  value={settings.longerIntervalAfter}
-                  onChange={(e) => handleOnChangeSettings(e)}
-                >
-                  <MenuItem value={0}>No definido</MenuItem>
-                  <MenuItem value={1}>1 segundo</MenuItem>
-                  <MenuItem value={5}>5 segundos</MenuItem>
-                  <MenuItem value={10}>10 segundos</MenuItem>
-                  <MenuItem value={15}>15 segundos</MenuItem>
-                  <MenuItem value={20}>20 segundos</MenuItem>
-                  <MenuItem value={30}>30 segundos</MenuItem>
-                  <MenuItem value={40}>40 segundos</MenuItem>
-                  <MenuItem value={60}>60 segundos</MenuItem>
-                  <MenuItem value={80}>80 segundos</MenuItem>
-                  <MenuItem value={100}>100 segundos</MenuItem>
-                  <MenuItem value={120}>120 segundos</MenuItem>
-                </Select>
-              </FormControl>
+                value={settings.longerIntervalAfter ?? 10}
+                onChange={handleOnChangeSettings}
+                helperText="Ej: 10 = pausar cada 10 mensajes enviados (0 = sin pausa)"
+              />
             </Grid>
             <Grid xs={12} md={4} item>
-              <FormControl
+              <TextField
+                label="Duración de pausa (segundos)"
+                name="greaterInterval"
+                type="number"
+                inputProps={{ min: 0 }}
                 variant="outlined"
-                className={classes.formControl}
                 fullWidth
-              >
-                <InputLabel id="greaterInterval-label">
-                  Intervalo de disparo mayor
-                </InputLabel>
-                <Select
-                  name="greaterInterval"
-                  id="greaterInterval"
-                  labelId="greaterInterval-label"
-                  label="Intervalo de Disparo Maior"
-                  value={settings.greaterInterval}
-                  onChange={(e) => handleOnChangeSettings(e)}
-                >
-                  <MenuItem value={0}>Sin descanso</MenuItem>
-                  <MenuItem value={1}>1 segundo</MenuItem>
-                  <MenuItem value={5}>5 segundos</MenuItem>
-                  <MenuItem value={10}>10 segundos</MenuItem>
-                  <MenuItem value={15}>15 segundos</MenuItem>
-                  <MenuItem value={20}>20 segundos</MenuItem>
-                  <MenuItem value={30}>30 segundos</MenuItem>
-                  <MenuItem value={40}>40 segundos</MenuItem>
-                  <MenuItem value={60}>60 segundos</MenuItem>
-                  <MenuItem value={80}>80 segundos</MenuItem>
-                  <MenuItem value={100}>100 segundos</MenuItem>
-                  <MenuItem value={120}>120 segundos</MenuItem>
-                </Select>
-              </FormControl>
+                value={settings.greaterInterval ?? 60}
+                onChange={handleOnChangeSettings}
+                helperText="Tiempo de espera al alcanzar la cantidad de envíos"
+              />
             </Grid>
             <Grid xs={12} className={classes.textRight} item>
               <Button

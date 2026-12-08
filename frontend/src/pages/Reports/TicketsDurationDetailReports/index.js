@@ -286,7 +286,7 @@ const TicketsDurationDetailReports = () => {
                 <TableCell align="center"> Inicio de la atención </TableCell>
                 <TableCell align="center"> Última actualización </TableCell>
                 <TableCell align="center"> Status </TableCell>
-                <TableCell align="center"> Último atendente </TableCell>
+                <TableCell align="center"> Último asesor </TableCell>
                 <TableCell align="center"> Duración tras finalizado </TableCell>
               </TableRow>
             </TableHead>

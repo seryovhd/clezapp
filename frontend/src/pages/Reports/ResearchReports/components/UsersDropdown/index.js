@@ -17,7 +17,7 @@ export default function UsersDropdown({ users, setUser, value }) {
     <Box sx={{ width: 230, marginTop: 8, marginBottom: 2 }}>
       <FormControl variant="outlined" fullWidth size="small">
         <InputLabel id="demo-simple-select-autowidth-label">
-          Atendente
+          Asesor
         </InputLabel>
         <Select
           labelId="demo-simple-select-autowidth-label"
@@ -25,7 +25,7 @@ export default function UsersDropdown({ users, setUser, value }) {
           variant="outlined"
           value={value ? value : ''}
           onChange={handleChange}
-          label="Atendente"
+          label="Asesor"
         >
           <MenuItem value={null}>Ningún asesor</MenuItem>
           {users.map((user, index) => (

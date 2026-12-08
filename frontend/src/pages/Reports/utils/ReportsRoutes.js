@@ -1,7 +1,7 @@
 const reportsRoutes = {
   tickets: [
     {
-      label: 'Atendimentos',
+      label: 'Atenciones',
       to: '/reports/tickets',
     },
     {
@@ -11,13 +11,13 @@ const reportsRoutes = {
   ],
   research: [
     {
-      label: 'Pesquisas',
+      label: 'Encuestas',
       to: '/reports/researchs',
     },
   ],
   groups: [
     {
-      label: 'Atendimentos em grupo',
+      label: 'Atenciones en grupo',
       to: '/reports/groups',
     },
   ],

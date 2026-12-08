@@ -816,7 +816,7 @@ const messages = {
             "messagePlaceholder": "Contenido del mensaje",
             "whatsapp": "Conexión",
             "status": "Estado",
-            "scheduledAt": "Programado en",
+            "scheduledAt": "Fecha y hora programada",
             "confirmation": "Confirmación",
             "contactList": "Lista de Contactos",
             "tagList": "Lista de Etiquetas",
@@ -827,7 +827,7 @@ const messages = {
             "edit": "Actualizar",
             "okAdd": "Aceptar",
             "cancel": "Cancelar Disparos",
-            "restart": "Reiniciar Disparos",
+            "restart": "Iniciar / Reiniciar",
             "close": "Cerrar",
             "attach": "Adjuntar Archivo",
             "okadd": "Aceptar"
@@ -840,7 +840,7 @@ const messages = {
         "toasts": {
           "success": "Operación realizada con éxito",
           "cancel": "Campaña cancelada",
-          "restart": "Campaña reiniciada",
+          "restart": "Campaña iniciada",
           "deleted": "Registro eliminado"
         }
       },

@@ -311,14 +311,14 @@ export default function Researchreports() {
           <div>
             <CheckCircle style={{ color: green[500], marginBottom: '-6px' }} />
             <span style={{ marginLeft: 5, marginBottom: 5 }}>
-              Pesquisa ativa
+              Encuesta activa
             </span>
           </div>
 
           <div style={{ marginLeft: 5 }}>
             <Cancel style={{ color: red[300], marginBottom: '-6px' }} />
             <span style={{ marginLeft: 5, marginBottom: 5 }}>
-              Pesquisa inativa
+              Encuesta inactiva
             </span>
           </div>
         </Box>

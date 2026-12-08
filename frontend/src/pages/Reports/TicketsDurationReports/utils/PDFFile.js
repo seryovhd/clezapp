@@ -95,8 +95,8 @@ const PDFFile = ({ tickets }) => {
           alignItems: 'center',
           padding: 5,
         }}>
-          <Text style={{ width: '30%', ...classes.headerText }}>Contato</Text>
-          <Text style={{ width: '15%', ...classes.headerText }}>Abertos</Text>
+          <Text style={{ width: '30%', ...classes.headerText }}>Contacto</Text>
+          <Text style={{ width: '15%', ...classes.headerText }}>Abiertos</Text>
           <Text style={{ width: '15%', ...classes.headerText }}>Pendentes</Text>
           <Text style={{ width: '15%', ...classes.headerText }}>
             Finalizados

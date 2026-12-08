@@ -99,7 +99,7 @@ const ExportReport = ({ tickets, name }) => {
           <Text style={{ width: '20%', ...classes.headerText }}>Última actualización</Text>
           <Text style={{ width: '15%', ...classes.headerText }}>Status</Text>
           <Text style={{ width: '25%', ...classes.headerText }}>
-            Último atendente
+            Último asesor
           </Text>
           <Text style={{ width: '20%', ...classes.headerText }}>
             Duración tras finalizado
