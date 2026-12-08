@@ -470,11 +470,8 @@ const Ticket = () => {
   const renderMessagesList = () => {
     const isCurrentTicket =
       ticket?.uuid === ticketId || String(ticket?.id) === String(ticketId);
-
-    const resolvedTicketId =
-      isCurrentTicket && ticket?.id
-        ? ticket.id
-        : (!isNaN(Number(ticketId)) && Number(ticketId) > 0 ? Number(ticketId) : ticket?.id || undefined);
+    const isTicketReady = !loading && isCurrentTicket && Boolean(ticket?.id);
+    const resolvedTicketId = isCurrentTicket && ticket?.id ? ticket.id : undefined;
 
     return (
       <>
@@ -484,10 +481,12 @@ const Ticket = () => {
           isGroup={isCurrentTicket ? ticket?.isGroup : false}
         ></MessagesList>
         <MessageInput
+          key={ticketId}
           ticketId={resolvedTicketId}
-          ticketUuid={ticket?.uuid || (isNaN(Number(ticketId)) ? ticketId : undefined)}
-          ticketStatus={ticket?.status || "open"}
+          ticketUuid={isCurrentTicket ? ticket?.uuid : undefined}
+          ticketStatus={isCurrentTicket ? ticket?.status : undefined}
           is24HoursExceeded={is24HoursExceeded}
+          isTicketReady={isTicketReady}
         />
       </>
     );

@@ -664,6 +664,7 @@ const ActionButtons = (props) => {
     loading,
     recording,
     ticketStatus,
+    isTicketReady = true,
     handleSendMessage,
     handleCancelAudio,
     handleUploadAudio,
@@ -709,10 +710,12 @@ const ActionButtons = (props) => {
   } else {
     // Habilitado cuando: hay texto, hay selección de reenvío, o hay archivo adjunto en borrador
     const hasContent = (inputMessage && inputMessage.trim().length > 0) || showSelectMessageCheckbox || (medias && medias.length > 0);
-    const isDisabled = loading || is24HoursExceeded || !hasContent || ticketStatus !== "open";
+    const isDisabled = !isTicketReady || loading || is24HoursExceeded || !hasContent || ticketStatus !== "open";
     
     let tooltipText = "";
-    if (is24HoursExceeded) {
+    if (!isTicketReady) {
+      tooltipText = "Cargando conversación...";
+    } else if (is24HoursExceeded) {
       tooltipText = "No puedes enviar mensajes: han pasado más de 24 horas desde el último mensaje del cliente";
     } else if (!hasContent) {
       tooltipText = "Escribe un mensaje o adjunta un archivo para enviar";
@@ -739,6 +742,7 @@ const ActionButtons = (props) => {
 const CustomInput = (props) => {
   const {
     loading,
+    isTicketReady = true,
     inputRef,
     ticketStatus,
     inputMessage,
@@ -761,7 +765,7 @@ const CustomInput = (props) => {
   };
 
   const onKeyPress = (e) => {
-    if (loading || e.shiftKey) return;
+    if (loading || !isTicketReady || e.shiftKey) return;
     else if (e.key === "Enter") {
       e.preventDefault();
       handleSendMessage();
@@ -769,12 +773,15 @@ const CustomInput = (props) => {
   };
 
   const onPaste = (e) => {
-    if (ticketStatus === "open") {
+    if (ticketStatus === "open" && isTicketReady) {
       handleInputPaste(e);
     }
   };
 
   const renderPlaceholder = () => {
+    if (!isTicketReady) {
+      return "Cargando conversación...";
+    }
     if (sendPrivate) {
       return "Mensaje privado (solo visible para ti)";
     }
@@ -1062,7 +1069,7 @@ const QuickMessagesFloating = ({
 };
 
 const MessageInputCustom = (props) => {
-  const { ticketStatus, ticketId, ticketUuid, is24HoursExceeded = false } = props;
+  const { ticketStatus, ticketId, ticketUuid, is24HoursExceeded = false, isTicketReady = true } = props;
   
   // Debug: Log cuando cambia is24HoursExceeded
   React.useEffect(() => {
@@ -1455,6 +1462,9 @@ const MessageInputCustom = (props) => {
 
 
   const handleSendMessage = async () => {
+    if (!isTicketReady || !ticketId || ticketId === "undefined") {
+      return;
+    }
     // Si hay archivo adjunto, se envía con el texto como pie de foto
     if (medias && medias.length > 0) {
       await handleUploadMedia();
@@ -1583,7 +1593,7 @@ const MessageInputCustom = (props) => {
   };
 
   const disableOption = () => {
-    const disabled = loading || recording || ticketStatus !== "open" || is24HoursExceeded || !ticketId || ticketId === "undefined";
+    const disabled = !isTicketReady || loading || recording || ticketStatus !== "open" || is24HoursExceeded || !ticketId || ticketId === "undefined";
     if (is24HoursExceeded) {
       console.log("🔍 [MESSAGE INPUT] Opciones deshabilitadas por límite de 24 horas");
     }
@@ -1753,6 +1763,7 @@ const MessageInputCustom = (props) => {
         <div className={classes.inputRow}>
           <CustomInput
             loading={loading}
+            isTicketReady={isTicketReady}
             inputRef={inputRef}
             ticketStatus={ticketStatus}
             inputMessage={inputMessage}
@@ -1772,6 +1783,7 @@ const MessageInputCustom = (props) => {
             loading={loading}
             recording={recording}
             ticketStatus={ticketStatus}
+            isTicketReady={isTicketReady}
             handleSendMessage={handleSendMessage}
             handleCancelAudio={handleCancelAudio}
             handleUploadAudio={handleUploadAudio}
