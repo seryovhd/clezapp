@@ -70,7 +70,7 @@ const useStyles = makeStyles((theme) => ({
     padding: theme.spacing(2),
     overflowY: "auto",
     borderRadius: 12,
-    backgroundColor: theme.palette.background.default,
+    backgroundColor: theme.palette.background.paper,
     boxShadow: theme.shadows[1],
     ...theme.scrollbarStyles,
   },
