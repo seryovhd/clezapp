@@ -19,7 +19,7 @@ import { isNil } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
 import { Op } from "sequelize";
 import AppError from "../../errors/AppError";
-import { dispatchHandoffMessage } from "../IntegrationsServices/AIService";
+import { dispatchHandoffMessage, dispatchQueueWelcomeMessage } from "../IntegrationsServices/AIService";
 
 
 interface TicketData {
@@ -35,6 +35,7 @@ interface TicketData {
   lastMessage?: string;
   flowStopped?: boolean | null;
   flowWebhook?: boolean;
+  skipQueueWelcome?: boolean;
 }
 
 interface Request {
@@ -86,6 +87,7 @@ const UpdateTicketService = async ({
     const oldStatus = ticket.status;
     const oldUserId = ticket.user?.id;
     const oldQueueId = ticket.queueId;
+    const hasQueueChanged = !isNil(queueId) && oldQueueId !== queueId;
 
     if (ticket.contact?.disableBot) {
       chatbot = false;
@@ -253,6 +255,7 @@ por favor, espera, ¡te atenderemos en breve!`;
       flowStopped: flowStopped !== undefined ? flowStopped : ticket.flowStopped,
       flowWebhook: flowWebhook !== undefined ? flowWebhook : ticket.flowWebhook,
       ...(shouldSwitchToHumanOnAccept ? { botActive: false } : {}),
+      ...(hasQueueChanged && status !== "closed" ? { aiWelcomeSent: false } : {}),
       ...(status === "closed"
         ? {
             botActive: true,
@@ -266,6 +269,18 @@ por favor, espera, ¡te atenderemos en breve!`;
     });
 
     await ticket.reload();
+
+    if (
+      !ticketData.skipQueueWelcome &&
+      hasQueueChanged &&
+      status !== "closed" &&
+      !ticket.isGroup &&
+      !ticket.contact?.disableBot
+    ) {
+      dispatchQueueWelcomeMessage(ticket).catch((errWelcome) => {
+        console.warn("[UpdateTicketService] No se pudo enviar bienvenida del área:", errWelcome);
+      });
+    }
 
     if (status === "pending") {
       await ticketTraking.update({

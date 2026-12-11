@@ -107,10 +107,14 @@ export const ClosedAllOpenTickets = async (companyId: number): Promise<void> => 
               logger.warn(`⚠️ No se encontró TicketTraking para el ticket ${ticket.id}`);
             }
 
-            io.to("open").emit(`company-${companyId}-ticket`, {
-              action: "delete",
-              ticketId: showTicket.id
-            });
+            io.to(`company-${companyId}-open`)
+              .to(`queue-${showTicket.queueId}-open`)
+              .to(`user-${showTicket.userId}`)
+              .to("open")
+              .emit(`company-${companyId}-ticket`, {
+                action: "delete",
+                ticketId: showTicket.id
+              });
 
           }
         }

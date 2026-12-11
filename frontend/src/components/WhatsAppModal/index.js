@@ -300,6 +300,8 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
     provider: "beta",
     expiresInactiveMessage: "",
     expiresTicket: 0,
+    timeToTransfer: 0,
+    transferScope: "without_queue",
     timeUseBotQueues: 0,
     maxUseBotQueues: 3,
     type: "baileys",
@@ -753,6 +755,24 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                                     multiple={false}
                                   />
                                 </Grid>
+                                <Grid item xs={12}>
+                                  <FormControl variant="outlined" margin="dense" fullWidth>
+                                    <InputLabel id="evo-transfer-scope-label">
+                                      Aplicar transferencia automática a
+                                    </InputLabel>
+                                    <Field
+                                      as={Select}
+                                      labelId="evo-transfer-scope-label"
+                                      label="Aplicar transferencia automática a"
+                                      name="transferScope"
+                                      value={values.transferScope || "without_queue"}
+                                    >
+                                      <MenuItem value="without_queue">Solo tickets sin fila asignada</MenuItem>
+                                      <MenuItem value="with_queue">Solo tickets con fila asignada</MenuItem>
+                                      <MenuItem value="both">Ambos (con o sin fila)</MenuItem>
+                                    </Field>
+                                  </FormControl>
+                                </Grid>
                               </Grid>
                               <Divider style={{ margin: '16px 0' }} />
                               <Typography variant="subtitle2" gutterBottom>
@@ -762,7 +782,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                                 <Grid item xs={12} sm={6}>
                                   <Field
                                     as={TextField}
-                                    label="Cerrar ticket después de (horas)"
+                                    label="Cerrar ticket después de (minutos)"
                                     type="number"
                                     fullWidth
                                     name="expiresTicket"
@@ -905,6 +925,24 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                               multiple={false}
                             />
                           </Grid>
+                          <Grid item xs={12}>
+                            <FormControl variant="outlined" margin="dense" fullWidth>
+                              <InputLabel id="baileys-transfer-scope-label">
+                                Aplicar transferencia automática a
+                              </InputLabel>
+                              <Field
+                                as={Select}
+                                labelId="baileys-transfer-scope-label"
+                                label="Aplicar transferencia automática a"
+                                name="transferScope"
+                                value={values.transferScope || "without_queue"}
+                              >
+                                <MenuItem value="without_queue">Solo tickets sin fila asignada</MenuItem>
+                                <MenuItem value="with_queue">Solo tickets con fila asignada</MenuItem>
+                                <MenuItem value="both">Ambos (con o sin fila)</MenuItem>
+                              </Field>
+                            </FormControl>
+                          </Grid>
                         </Grid>
 
                         <Divider style={{ margin: '16px 0' }} />
@@ -917,7 +955,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                           <Grid item xs={12} sm={6}>
                             <Field
                               as={TextField}
-                              label="Cerrar ticket después de (horas)"
+                              label="Cerrar ticket después de (minutos)"
                               type="number"
                               fullWidth
                               name="expiresTicket"

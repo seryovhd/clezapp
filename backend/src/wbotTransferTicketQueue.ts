@@ -1,100 +1,86 @@
 import { Op } from "sequelize";
-import TicketTraking from "./models/TicketTraking";
 import moment from "moment";
 import Ticket from "./models/Ticket";
 import Whatsapp from "./models/Whatsapp";
-import { getIO } from "./libs/socket";
+import Message from "./models/Message";
 import { logger } from "./utils/logger";
-import ShowTicketService from "./services/TicketServices/ShowTicketService";
+import UpdateTicketService from "./services/TicketServices/UpdateTicketService";
 
 export const TransferTicketQueue = async (): Promise<void> => {
-  const io = getIO();
-
-  //logger.info(`🚀 SERVICIO DE TRANSFERENCIA DE TICKETS INICIADO`);
-  //logger.info(`🔍 BUSCANDO TICKETS SIN FILA ASIGNADA...`);
-
-  const tickets = await Ticket.findAll({
+  const whatsapps = await Whatsapp.findAll({
     where: {
-      status: "pending",
-      queueId: { [Op.is]: null }
+      transferQueueId: { [Op.not]: null },
+      timeToTransfer: { [Op.gt]: 0 }
     }
   });
 
-  logger.info(`📋 TICKETS ENCONTRADOS PARA EVALUAR: ${tickets.length}`);
+  if (!whatsapps.length) {
+    return;
+  }
 
-  for (const ticket of tickets) {
-    const wpp = await Whatsapp.findOne({ where: { id: ticket.whatsappId } });
+  for (const wpp of whatsapps) {
+    const scope = wpp.transferScope || "without_queue";
 
-    if (!wpp || !wpp.transferQueueId || !wpp.timeToTransfer || wpp.timeToTransfer === 0) {
-      logger.warn(`⚠️ TICKET ${ticket.id} SIN ACCIONES: EN ESPERA DE ATENCIÓN`);
-      continue;
+    let queueFilter: any;
+    if (scope === "with_queue") {
+      queueFilter = {
+        [Op.and]: [
+          { [Op.not]: null },
+          { [Op.ne]: wpp.transferQueueId }
+        ]
+      };
+    } else if (scope === "both") {
+      queueFilter = {
+        [Op.or]: [
+          { [Op.is]: null },
+          { [Op.ne]: wpp.transferQueueId }
+        ]
+      };
+    } else {
+      queueFilter = { [Op.is]: null };
     }
 
-    const ticketTraking = await TicketTraking.findOne({
-      where: { ticketId: ticket.id },
-      order: [["createdAt", "DESC"]]
+    const tickets = await Ticket.findAll({
+      where: {
+        status: "pending",
+        whatsappId: wpp.id,
+        isGroup: false,
+        queueId: queueFilter
+      }
     });
 
-    if (!ticketTraking) {
-      logger.warn(`⚠️ TICKET ${ticket.id} NO TIENE REGISTRO DE TICKETTRAKING.`);
-      continue;
-    }
-
-    const limite = moment(ticketTraking.createdAt).add(wpp.timeToTransfer, "minutes");
-
-    // 1️⃣ Transferir tickets sin integración después del tiempo configurado
-    if (ticket.useIntegration === false && moment().isAfter(limite)) {
-      await ticket.update({
-        queueId: wpp.transferQueueId
-      });
-
-      await ticketTraking.update({
-        queuedAt: moment().toDate(),
-        queueId: wpp.transferQueueId
-      });
-
-      const currentTicket = await ShowTicketService(ticket.id, ticket.companyId);
-
-      io.to(ticket.status)
-        .to("notification")
-        .to(ticket.id.toString())
-        .emit(`company-${ticket.companyId}-ticket`, {
-          action: "update",
-          ticket: currentTicket,
-          traking: "CREATED TICKET POR TIMEOUT"
+    for (const ticket of tickets) {
+      try {
+        const lastIncomingMsg = await Message.findOne({
+          where: {
+            ticketId: ticket.id,
+            fromMe: false
+          },
+          order: [["createdAt", "DESC"]],
+          attributes: ["createdAt"]
         });
 
-      logger.info(`🎟️ TICKET ${ticket.id} TRANSFERIDO A FILA ${wpp.transferQueueId} POR TIMEOUT`);
-    }
+        const lastClientActivity = lastIncomingMsg?.createdAt || ticket.createdAt;
+        const limite = moment(lastClientActivity).add(wpp.timeToTransfer, "minutes");
 
-    // 2️⃣ Transferir tickets atascados con integración activa por más de 1 hora
-    if (ticket.useIntegration === true) {
-      const stuck = moment(ticket.updatedAt).isBefore(moment().subtract(1, "hour"));
-
-      if (stuck) {
-        await ticket.update({
-          queueId: wpp.transferQueueId,
-          useIntegration: false,
-          integrationId: null
-        });
-
-        await ticketTraking.update({
-          queuedAt: moment().toDate(),
-          queueId: wpp.transferQueueId
-        });
-
-        const currentTicket = await ShowTicketService(ticket.id, ticket.companyId);
-
-        io.to(ticket.status)
-          .to("notification")
-          .to(ticket.id.toString())
-          .emit(`company-${ticket.companyId}-ticket`, {
-            action: "update",
-            ticket: currentTicket,
-            traking: "CREATED TICKET STUCK FALLBACK"
+        if (moment().isAfter(limite)) {
+          await UpdateTicketService({
+            ticketData: {
+              queueId: wpp.transferQueueId,
+              status: "pending",
+              useIntegration: false,
+              integrationId: null
+            },
+            ticketId: ticket.id,
+            companyId: ticket.companyId
           });
 
-        logger.warn(`🛑 TICKET ${ticket.id} ESTABA ATASCADO CON INTEGRACIÓN. TRANSFERIDO FORZADAMENTE A FILA ${wpp.transferQueueId}`);
+          logger.info(
+            `🎟️ TICKET ${ticket.id} TRANSFERIDO A FILA ${wpp.transferQueueId} POR INACTIVIDAD (${wpp.timeToTransfer} min, scope=${scope})`
+          );
+        }
+      } catch (err) {
+        logger.error(`❌ Error transfiriendo ticket ${ticket.id} por inactividad:`, err);
       }
     }
   }

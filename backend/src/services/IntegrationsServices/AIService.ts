@@ -16,6 +16,8 @@ import { getIO } from "../../libs/socket";
 import { logger } from "../../utils/logger";
 import GetTicketWbot from "../../helpers/GetTicketWbot";
 import { getDestinationJid } from "../../helpers/ResolveLidHelper";
+import formatBody from "../../helpers/Mustache";
+import SendWhatsAppMessage from "../WbotServices/SendWhatsAppMessage";
 import UpdateTicketService from "../TicketServices/UpdateTicketService";
 import {
   convertTextToSpeechAndSaveToFile,
@@ -261,21 +263,91 @@ export const dispatchHandoffMessage = async (
     if (prompt?.sendHandoffMessage && prompt.handoffMessage) {
       const contact = ticket.contact || (await Contact.findByPk(ticket.contactId));
       if (contact && !contact.isGroup) {
-        let activeWbot = wbot;
-        if (!activeWbot) {
-          try {
-            activeWbot = (await GetTicketWbot(ticket)) as Session;
-          } catch (e) {}
-        }
-        if (activeWbot) {
+        const handoffText = replaceVariables(prompt.handoffMessage, contact);
+        if (wbot) {
           const targetJid = await resolveTargetJid(ticket, contact);
-          const handoffText = replaceVariables(prompt.handoffMessage, contact);
-          await sendTextAndSave(activeWbot, targetJid, handoffText, ticket, contact);
+          await sendTextAndSave(wbot, targetJid, handoffText, ticket, contact);
+        } else {
+          await SendWhatsAppMessage({ body: `\u200e${handoffText.trim()}`, ticket });
         }
       }
     }
   } catch (errHandoff) {
     logger.warn("[AIService] No se pudo enviar mensaje de salida a humano:", errHandoff);
+  }
+};
+
+/**
+ * Envía el mensaje de bienvenida del área/cola al ingresar o transferir un ticket.
+ * Prioriza el welcomeMessage del Prompt IA si está activo; si no, usa el greetingMessage de la cola.
+ * Funciona de forma transparente para Baileys y Evolution API.
+ */
+export const dispatchQueueWelcomeMessage = async (
+  ticket: Ticket,
+  wbot?: Session
+): Promise<boolean> => {
+  try {
+    if (!ticket || ticket.isGroup || ticket.status === "closed") {
+      return false;
+    }
+
+    const contact = ticket.contact || (await Contact.findByPk(ticket.contactId));
+    if (!contact || contact.isGroup || contact.disableBot) {
+      return false;
+    }
+
+    if (!ticket.contact) {
+      ticket.contact = contact;
+    }
+
+    const queue = ticket.queueId
+      ? await Queue.findByPk(ticket.queueId, {
+          include: [{ model: Prompt, as: "prompt" }]
+        })
+      : null;
+
+    const prompt = await resolvePromptForTicket(ticket);
+
+    if (prompt?.sendWelcomeMessage && prompt.welcomeMessage && prompt.welcomeMessage.trim()) {
+      if (ticket.aiWelcomeSent) {
+        return false;
+      }
+
+      const welcomeText = replaceVariables(prompt.welcomeMessage, contact);
+      if (wbot) {
+        const targetJid = await resolveTargetJid(ticket, contact);
+        await sendTextAndSave(wbot, targetJid, welcomeText, ticket, contact);
+      } else {
+        await SendWhatsAppMessage({ body: `\u200e${welcomeText.trim()}`, ticket });
+      }
+
+      await ticket.update({ aiWelcomeSent: true });
+      ticket.aiWelcomeSent = true;
+      return true;
+    }
+
+    if (queue?.greetingMessage && queue.greetingMessage.trim()) {
+      const greetingText = queue.greetingMessage.trim();
+      if (wbot) {
+        const targetJid = await resolveTargetJid(ticket, contact);
+        const body = formatBody(`\u200e${greetingText}`, contact);
+        const sentMessage = await wbot.sendMessage(targetJid, { text: body });
+        if (sentMessage) {
+          if (sentMessage.key) {
+            sentMessage.key.fromMe = true;
+          }
+          await verifyMessage(sentMessage, ticket, contact);
+        }
+      } else {
+        await SendWhatsAppMessage({ body: `\u200e${greetingText}`, ticket });
+      }
+      return true;
+    }
+
+    return false;
+  } catch (errWelcome) {
+    logger.warn("[AIService] No se pudo enviar mensaje de bienvenida del área:", errWelcome);
+    return false;
   }
 };
 

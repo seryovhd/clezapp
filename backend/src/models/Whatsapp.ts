@@ -110,7 +110,10 @@ class Whatsapp extends Model<Whatsapp> {
   transferQueueId: number;
 
   @Column
-  timeToTransfer: number;  
+  timeToTransfer: number;
+
+  @Column({ defaultValue: "without_queue" })
+  transferScope: string;
 
   @ForeignKey(() => Prompt)
   @Column

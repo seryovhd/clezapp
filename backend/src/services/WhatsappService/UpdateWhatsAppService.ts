@@ -20,7 +20,8 @@ interface WhatsappData {
   //sendIdQueue?: number;
   //timeSendQueue?: number;
   transferQueueId?: number; 
-  timeToTransfer?: number;    
+  timeToTransfer?: number;
+  transferScope?: string;
   promptId?: number;
   maxUseBotQueues?: number;
   timeUseBotQueues?: number;
@@ -75,7 +76,8 @@ const UpdateWhatsAppService = async ({
     //timeSendQueue,
     //sendIdQueue = null,
     transferQueueId,	
-    timeToTransfer,	
+    timeToTransfer,
+    transferScope,
     promptId,
     maxUseBotQueues,
     timeUseBotQueues,
@@ -135,7 +137,8 @@ const UpdateWhatsAppService = async ({
     //timeSendQueue,
     //sendIdQueue,
     transferQueueId,	
-    timeToTransfer,	
+    timeToTransfer,
+    ...(transferScope !== undefined ? { transferScope } : {}),
     promptId,
     maxUseBotQueues,
     timeUseBotQueues,

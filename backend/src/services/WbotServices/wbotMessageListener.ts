@@ -68,7 +68,12 @@ import { FlowDefaultModel } from "../../models/FlowDefault";
 import { FlowCampaignModel } from "../../models/FlowCampaign";
 import { IOpenAi } from "../../@types/openai";
 import Prompt from "../../models/Prompt";
-import { matchesKeywordList, resolvePromptForTicket, runAIAgent } from "../IntegrationsServices/AIService";
+import {
+  dispatchQueueWelcomeMessage,
+  matchesKeywordList,
+  resolvePromptForTicket,
+  runAIAgent
+} from "../IntegrationsServices/AIService";
 interface IDeepSeek {
   name: string;
   prompt: string;
@@ -1583,7 +1588,7 @@ const verifyQueue = async (
 
     // 1. Asignar de inmediato el departamento (fila) al ticket para derivarlo
     await UpdateTicketService({
-      ticketData: { queueId: firstQueue.id, chatbot, status: "pending" },
+      ticketData: { queueId: firstQueue.id, chatbot, status: "pending", skipQueueWelcome: true },
       ticketId: ticket.id,
       companyId: ticket.companyId
     });
@@ -1635,6 +1640,10 @@ const verifyQueue = async (
       }
     }
 
+    if (!msg.key.fromMe && !ticket.isGroup && !contact.disableBot) {
+      await dispatchQueueWelcomeMessage(ticket, wbot);
+    }
+
     return;
   }
 
@@ -1682,7 +1691,7 @@ const verifyQueue = async (
       ticketId: ticket.id
     });
     await UpdateTicketService({
-      ticketData: { queueId: choosenQueue.id, chatbot },
+      ticketData: { queueId: choosenQueue.id, chatbot, skipQueueWelcome: true },
       ticketId: ticket.id,
       companyId: ticket.companyId
     });
@@ -1784,19 +1793,9 @@ const verifyQueue = async (
         await handleOpenAi(msg, wbot, ticket, contact, mediaSent);
       }
 
-      // Opción B: Si contact.disableBot está activo, silencio absoluto (no enviar greetingMessage)
-      if (!contact.disableBot && choosenQueue.greetingMessage) {
-        const body = formatBody(
-          `\u200e${choosenQueue.greetingMessage}`,
-          ticket.contact
-        );
-        const sentMessage = await wbot.sendMessage(
-          `${contact.number}@${ticket.isGroup ? "g.us" : "s.whatsapp.net"}`,
-          {
-            text: body
-          }
-        );
-        await verifyMessage(sentMessage, ticket, contact);
+      // Enviar bienvenida unificada del área (Prompt IA o greetingMessage de la cola, sin duplicados)
+      if (!msg.key.fromMe && !ticket.isGroup && !contact.disableBot) {
+        await dispatchQueueWelcomeMessage(ticket, wbot);
       }
     }
   } else {

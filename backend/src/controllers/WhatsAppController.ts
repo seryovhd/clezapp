@@ -26,6 +26,7 @@ interface WhatsappData {
   token?: string;
   transferQueueId?: number;
   timeToTransfer?: number;
+  transferScope?: string;
   promptId?: number;
   maxUseBotQueues?: number;
   timeUseBotQueues?: number;
@@ -69,6 +70,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     token,
     transferQueueId,
     timeToTransfer,
+    transferScope,
     promptId,
     maxUseBotQueues,
     timeUseBotQueues,
@@ -111,6 +113,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     token,
     transferQueueId,
     timeToTransfer,
+    transferScope,
     promptId,
     maxUseBotQueues,
     timeUseBotQueues,

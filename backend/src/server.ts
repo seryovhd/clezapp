@@ -46,7 +46,7 @@ process.on("unhandledRejection", (reason, p) => {
 });
 
 
-cron.schedule("*/5 * * * *", async () => {  // De 1 minuto para 5 minutos
+cron.schedule("*/1 * * * *", async () => {  // Cada 1 minuto para precisión en transferencia por inactividad
   try {
     logger.info(`🚀 SERVICIO DE TRANSFERENCIA DE TICKETS INICIADO`);
     await TransferTicketQueue();

@@ -20,6 +20,7 @@ interface Request {
   provider?: string;
   transferQueueId?: number;
   timeToTransfer?: number;
+  transferScope?: string;
   promptId?: number;
   maxUseBotQueues?: number;
   timeUseBotQueues?: number;
@@ -56,6 +57,7 @@ const CreateWhatsAppService = async ({
   provider = "beta",
   transferQueueId,
   timeToTransfer,
+  transferScope = "without_queue",
   promptId,
   maxUseBotQueues = 3,
   timeUseBotQueues = 0,
@@ -174,6 +176,7 @@ const CreateWhatsAppService = async ({
       provider,
       transferQueueId,
       timeToTransfer,
+      transferScope,
       promptId,
       maxUseBotQueues,
       timeUseBotQueues,
