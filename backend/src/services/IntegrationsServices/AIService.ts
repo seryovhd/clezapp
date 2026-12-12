@@ -9,7 +9,6 @@ import Contact from "../../models/Contact";
 import Message from "../../models/Message";
 import Prompt from "../../models/Prompt";
 import Queue from "../../models/Queue";
-import Company from "../../models/Company";
 import Whatsapp from "../../models/Whatsapp";
 import TicketNote from "../../models/TicketNote";
 import TicketTraking from "../../models/TicketTraking";
@@ -161,67 +160,12 @@ const resolveTargetJid = async (ticket: Ticket, contact: Contact, fallbackJid?: 
   try {
     const resolved = await getDestinationJid(ticket, contact);
     if (resolved) return resolved;
-  } catch (e) {}
+  } catch (e) { }
 
   if (fallbackJid) return fallbackJid;
   const cleanDigits = (contact?.number || "").replace(/\D/g, "");
   if (cleanDigits.length >= 14) return `${cleanDigits}@lid`;
   return `${cleanDigits}@s.whatsapp.net`;
-};
-
-const parseTimeToMinutes = (timeStr?: string | null): number | null => {
-  if (!timeStr || typeof timeStr !== "string") return null;
-  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})$/);
-  if (!match) return null;
-  const h = Number(match[1]);
-  const m = Number(match[2]);
-  if (Number.isNaN(h) || Number.isNaN(m) || h < 0 || h > 23 || m < 0 || m > 59) return null;
-  return h * 60 + m;
-};
-
-const evaluateSchedulesStatus = (
-  schedules: any,
-  weekdayEn: string,
-  minutesOfDay: number
-): { hasConfiguredSchedules: boolean; isOpen: boolean; todayRangesText: string } => {
-  if (!Array.isArray(schedules) || schedules.length === 0) {
-    return { hasConfiguredSchedules: false, isOpen: false, todayRangesText: "" };
-  }
-
-  const getRangesFromDay = (day: any): Array<{ start: number; end: number; label: string }> => {
-    if (!day) return [];
-    const candidates: Array<[string | undefined, string | undefined]> = [
-      [day.startTimeA, day.endTimeA],
-      [day.startTimeB, day.endTimeB],
-      [day.startTime, day.endTime]
-    ];
-    const ranges: Array<{ start: number; end: number; label: string }> = [];
-    for (const [sStr, eStr] of candidates) {
-      const s = parseTimeToMinutes(sStr);
-      const e = parseTimeToMinutes(eStr);
-      if (s !== null && e !== null && s < e) {
-        ranges.push({ start: s, end: e, label: `${String(sStr).trim()} - ${String(eStr).trim()}` });
-      }
-    }
-    return ranges;
-  };
-
-  const hasConfiguredSchedules = schedules.some((day) => getRangesFromDay(day).length > 0);
-  if (!hasConfiguredSchedules) {
-    return { hasConfiguredSchedules: false, isOpen: false, todayRangesText: "" };
-  }
-
-  const todayEntry = schedules.find(
-    (d) => typeof d?.weekdayEn === "string" && d.weekdayEn.toLowerCase() === weekdayEn.toLowerCase()
-  );
-  const todayRanges = getRangesFromDay(todayEntry);
-  if (todayRanges.length === 0) {
-    return { hasConfiguredSchedules: true, isOpen: false, todayRangesText: "Cerrado todo el día" };
-  }
-
-  const isOpen = todayRanges.some((r) => minutesOfDay >= r.start && minutesOfDay < r.end);
-  const todayRangesText = todayRanges.map((r) => r.label).join(" y ");
-  return { hasConfiguredSchedules: true, isOpen, todayRangesText };
 };
 
 export const resolvePromptForTicket = async (ticket: Ticket): Promise<Prompt | null> => {
@@ -358,8 +302,8 @@ export const dispatchQueueWelcomeMessage = async (
 
     const queue = ticket.queueId
       ? await Queue.findByPk(ticket.queueId, {
-          include: [{ model: Prompt, as: "prompt" }]
-        })
+        include: [{ model: Prompt, as: "prompt" }]
+      })
       : null;
 
     const prompt = await resolvePromptForTicket(ticket);
@@ -442,7 +386,7 @@ export const switchTicketBotMode = async ({
         action: "update",
         ticket
       });
-  } catch (e) {}
+  } catch (e) { }
 
   // Enviar mensaje de salida a humano en segundo plano sin bloquear el cambio en la UI
   if (!botActive && wasBotActive && !skipHandoffMessage) {
@@ -718,7 +662,7 @@ export const runAIAgent = async ({
             lastSyncedAt: new Date()
           },
           { where: { id: aiConfig.id } }
-        ).catch(() => {});
+        ).catch(() => { });
       }
     }
   }
@@ -742,8 +686,8 @@ export const runAIAgent = async ({
       dateTime[part.type] = part.value;
     }
   }
-  const minutesOfDay = Number(dateTime.hour || 0) * 60 + Number(dateTime.minute || 0);
-  const weekdayEn = new Intl.DateTimeFormat("en-US", { weekday: "long" }).format(now).toLowerCase();
+  const nowHora = `${dateTime.hour || "00"}:${dateTime.minute || "00"}`;
+  const weekdayEs = dateTime.weekday || new Intl.DateTimeFormat("es-ES", { weekday: "long" }).format(now);
 
   const offsetMinutes = -now.getTimezoneOffset();
   const offsetSign = offsetMinutes >= 0 ? "+" : "-";
@@ -751,9 +695,8 @@ export const runAIAgent = async ({
   const absMins = Math.abs(offsetMinutes) % 60;
   const gmtOffset = `GMT${offsetSign}${absHours}${absMins > 0 ? `:${String(absMins).padStart(2, "0")}` : ""}`;
 
-  // Evaluar horario real configurado en la Cola (o Empresa) y cargar departamentos disponibles
+  // Cargar departamentos disponibles de la empresa para enrutamiento inteligente
   let companyQueues: Queue[] = [];
-  let scheduleEval = { hasConfiguredSchedules: false, isOpen: false, todayRangesText: "" };
   try {
     if (ticket.companyId) {
       companyQueues = await Queue.findAll({
@@ -761,20 +704,8 @@ export const runAIAgent = async ({
         order: [["orderQueue", "ASC"], ["id", "ASC"]]
       });
     }
-    if (ticket.queueId) {
-      const queue = companyQueues.find((q) => q.id === ticket.queueId) || ticket.queue || (await Queue.findByPk(ticket.queueId));
-      if (queue?.schedules) {
-        scheduleEval = evaluateSchedulesStatus(queue.schedules, weekdayEn, minutesOfDay);
-      }
-    }
-    if (!scheduleEval.hasConfiguredSchedules && ticket.companyId) {
-      const company = await Company.findByPk(ticket.companyId);
-      if (company?.schedules) {
-        scheduleEval = evaluateSchedulesStatus(company.schedules, weekdayEn, minutesOfDay);
-      }
-    }
-  } catch (errSched) {
-    logger.warn("[AIService] No se pudo evaluar horario configurado:", errSched);
+  } catch (errQueues) {
+    logger.warn("[AIService] No se pudieron cargar las filas de la empresa:", errQueues);
   }
 
   const transferableQueues = companyQueues.filter((q) => q.id !== ticket.queueId);
@@ -783,16 +714,6 @@ export const runAIAgent = async ({
     `Eres un asistente virtual amable y profesional llamado ${aiConfig.name || "Asesor Virtual"}.`,
     `El cliente se llama ${cleanContactName}.`,
     `Fecha y hora actual del servidor: ${formattedServerDateTime} (${serverTimeZone}, ${gmtOffset}).`,
-    ...(scheduleEval.hasConfiguredSchedules
-      ? [
-          `Horario de atención humana configurado para hoy (${dateTime.weekday || weekdayEn}): ${scheduleEval.todayRangesText}.`,
-          `Estado de atención humana en este momento: ${
-            scheduleEval.isOpen
-              ? "DENTRO DE HORARIO (hay asesores humanos disponibles en este horario)."
-              : "FUERA DE HORARIO (NO hay asesores humanos disponibles en este momento; si el cliente pregunta por atención humana o si está abierto, infórmale que estamos fuera de horario y NO digas que hay asesores disponibles ahora)."
-          }`
-        ]
-      : []),
     `Responde de forma clara, natural y concisa en español (máximo aproximado ${aiConfig.maxTokens || 300} tokens).`,
     effectivePrompt
   ];
@@ -803,16 +724,17 @@ export const runAIAgent = async ({
 
   systemParts.push(
     `\n--- REGLAS INTERNAS OCULTAS (EL CLIENTE NO LAS VE) ---\n` +
-      `- Si recopilaste datos importantes del cliente (producto, presupuesto, horario, comprobante o resumen de problema), incluye al final una nota interna breve con el formato: [NOTA_INTERNA: resumen directo]. NUNCA escribas la palabra "Cliente" ni el nombre del contacto al inicio; empieza directo con la acción o dato (ej: "Quiere Netflix (S/15)", "Pagó S/25 por Yape").\n` +
-      `- No desactives ni cierres la conversación por tu cuenta; sigue atendiendo al cliente hasta que un asesor humano acepte el ticket.` +
-      (transferableQueues.length > 0
-        ? `\n\n--- DEPARTAMENTOS / FILAS DISPONIBLES PARA TRANSFERIR ---\n` +
-          companyQueues
-            .map((q) => `- ID ${q.id}: ${q.name}${q.id === ticket.queueId ? " (departamento actual)" : ""}`)
-            .join("\n") +
-          `\n- REGLA DE TRANSFERENCIA ESTRICTA: NO transfieras por preguntas generales, consultas de precios, curiosidad o mensajes ambiguos; respóndelos tú mismo en el departamento actual.\n` +
-          `- Solo cuando el cliente cumpla claramente el criterio para pasar a otro departamento distinto al actual, incluye al final de tu respuesta la etiqueta oculta: [TRANSFERIR_FILA: ID] (por ejemplo: [TRANSFERIR_FILA: ${transferableQueues[0].id}]). El cliente nunca verá esa etiqueta.`
-        : "")
+    `- Si recopilaste datos importantes del cliente (producto, presupuesto, horario, comprobante o resumen de problema), incluye al final una nota interna breve con el formato: [NOTA_INTERNA: resumen directo]. NUNCA escribas la palabra "Cliente" ni el nombre del contacto al inicio; empieza directo con la acción o dato (ej: "Quiere Netflix (S/15)", "Pagó S/25 por Yape").\n` +
+    `- No desactives ni cierres la conversación por tu cuenta; sigue atendiendo al cliente hasta que un asesor humano acepte el ticket.` +
+    (transferableQueues.length > 0
+      ? `\n\n--- DEPARTAMENTOS / FILAS DISPONIBLES PARA TRANSFERIR ---\n` +
+      companyQueues
+        .map((q) => `- ID ${q.id}: ${q.name}${q.id === ticket.queueId ? " (departamento actual)" : ""}`)
+        .join("\n") +
+      `\n- REGLA DE TRANSFERENCIA ESTRICTA: NO transfieras por preguntas generales, consultas de precios, curiosidad o mensajes ambiguos; respóndelos tú mismo en el departamento actual.\n` +
+      `- Solo cuando el cliente cumpla claramente el criterio para pasar a otro departamento distinto al actual, incluye al final de tu respuesta la etiqueta oculta: [TRANSFERIR_FILA: ID] (por ejemplo: [TRANSFERIR_FILA: ${transferableQueues[0].id}]). El cliente nunca verá esa etiqueta.`
+      : "") +
+    `\n\n[RELOJ DEL SISTEMA: Hoy es ${weekdayEs}, hora actual ${nowHora} (formato 24h). Si el cliente pregunta por horario, si está abierto/cerrado o si hay asesores disponibles, compara exactamente ${nowHora} con el horario definido en tu Prompt antes de responder.]`
   );
 
   const chatMessages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
@@ -839,7 +761,7 @@ export const runAIAgent = async ({
     // Mostrar "escribiendo..." (o "grabando audio...") mientras la IA procesa
     const presenceType = aiConfig.voice && aiConfig.voice !== "texto" ? "recording" : "composing";
     if (typeof (wbot as any)?.sendPresenceUpdate === "function") {
-      (wbot as any).sendPresenceUpdate(presenceType, targetJid).catch(() => {});
+      (wbot as any).sendPresenceUpdate(presenceType, targetJid).catch(() => { });
     }
 
     const response = await axios.post(
@@ -889,7 +811,7 @@ export const runAIAgent = async ({
     while ((noteMatch = noteRegex.exec(aiReply)) !== null) {
       const noteContent = noteMatch[1]?.trim();
       if (noteContent) {
-        createInternalNoteAndEmit(ticket, contact, noteContent, null).catch(() => {});
+        createInternalNoteAndEmit(ticket, contact, noteContent, null).catch(() => { });
       }
     }
     aiReply = aiReply.replace(/\[NOTA_INTERNA:\s*[^\]]+\]/gi, "").trim();
@@ -917,8 +839,8 @@ export const runAIAgent = async ({
           if (sentAudio && ticketTraking) {
             await verifyMediaMessage(sentAudio, ticket, contact, ticketTraking, false, false, wbot);
           }
-          try { fs.unlinkSync(`${publicFolder}/${audioOutName}.mp3`); } catch (e) {}
-          try { fs.unlinkSync(`${publicFolder}/${audioOutName}.wav`); } catch (e) {}
+          try { fs.unlinkSync(`${publicFolder}/${audioOutName}.mp3`); } catch (e) { }
+          try { fs.unlinkSync(`${publicFolder}/${audioOutName}.wav`); } catch (e) { }
         } catch (errAudio) {
           logger.warn("[AIService] Error enviando audio TTS, enviando en texto:", errAudio);
           await sendTextAndSave(wbot, targetJid, aiReply, ticket, contact);
@@ -956,7 +878,7 @@ export const runAIAgent = async ({
     logger.error(`[AIService] Error consultando proveedor ${providerKey} (${chosenModel}):`, err?.response?.data || err?.message || err);
   } finally {
     if (typeof (wbot as any)?.sendPresenceUpdate === "function") {
-      (wbot as any).sendPresenceUpdate("paused", targetJid).catch(() => {});
+      (wbot as any).sendPresenceUpdate("paused", targetJid).catch(() => { });
     }
   }
 };
