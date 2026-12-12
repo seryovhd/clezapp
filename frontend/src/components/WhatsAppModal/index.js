@@ -769,6 +769,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                                     >
                                       <MenuItem value="without_queue">Solo tickets sin fila asignada</MenuItem>
                                       <MenuItem value="with_queue">Solo tickets con fila asignada</MenuItem>
+                                      <MenuItem value="assigned_queues">Solo tickets en Filas Asignadas de esta conexión</MenuItem>
                                       <MenuItem value="both">Ambos (con o sin fila)</MenuItem>
                                     </Field>
                                   </FormControl>
@@ -939,6 +940,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                               >
                                 <MenuItem value="without_queue">Solo tickets sin fila asignada</MenuItem>
                                 <MenuItem value="with_queue">Solo tickets con fila asignada</MenuItem>
+                                <MenuItem value="assigned_queues">Solo tickets en Filas Asignadas de esta conexión</MenuItem>
                                 <MenuItem value="both">Ambos (con o sin fila)</MenuItem>
                               </Field>
                             </FormControl>

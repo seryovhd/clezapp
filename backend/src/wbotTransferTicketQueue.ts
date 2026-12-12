@@ -2,6 +2,7 @@ import { Op } from "sequelize";
 import moment from "moment";
 import Ticket from "./models/Ticket";
 import Whatsapp from "./models/Whatsapp";
+import Queue from "./models/Queue";
 import Message from "./models/Message";
 import { logger } from "./utils/logger";
 import UpdateTicketService from "./services/TicketServices/UpdateTicketService";
@@ -11,7 +12,15 @@ export const TransferTicketQueue = async (): Promise<void> => {
     where: {
       transferQueueId: { [Op.not]: null },
       timeToTransfer: { [Op.gt]: 0 }
-    }
+    },
+    include: [
+      {
+        model: Queue,
+        as: "queues",
+        attributes: ["id"],
+        through: { attributes: [] }
+      }
+    ]
   });
 
   if (!whatsapps.length) {
@@ -22,7 +31,15 @@ export const TransferTicketQueue = async (): Promise<void> => {
     const scope = wpp.transferScope || "without_queue";
 
     let queueFilter: any;
-    if (scope === "with_queue") {
+    if (scope === "assigned_queues") {
+      const assignedIds = (wpp.queues || [])
+        .map((q) => q.id)
+        .filter((id) => id !== wpp.transferQueueId);
+      if (assignedIds.length === 0) {
+        continue;
+      }
+      queueFilter = { [Op.in]: assignedIds };
+    } else if (scope === "with_queue") {
       queueFilter = {
         [Op.and]: [
           { [Op.not]: null },
