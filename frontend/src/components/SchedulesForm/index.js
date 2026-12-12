@@ -14,6 +14,23 @@ const useStyles = makeStyles((theme) => ({
   fullWidth: {
     width: "100%",
   },
+  timeField: {
+    width: "100%",
+    "& .MuiInputLabel-outlined": {
+      fontSize: "0.75rem",
+      maxWidth: "calc(100% - 20px)",
+      whiteSpace: "nowrap",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+    },
+    "& .MuiInputLabel-outlined.MuiInputLabel-shrink": {
+      fontSize: "0.8rem",
+      maxWidth: "none",
+    },
+    "& .MuiOutlinedInput-inputMarginDense": {
+      fontSize: "0.875rem",
+    },
+  },
   textfield: {
     width: "100%",
     fontSize: "0.875em"
@@ -23,8 +40,8 @@ const useStyles = makeStyles((theme) => ({
     paddingBottom: theme.spacing(2),
   },
   control: {
-    paddingRight: theme.spacing(1),
-    paddingLeft: theme.spacing(1),
+    paddingRight: theme.spacing(0.5),
+    paddingLeft: theme.spacing(0.5),
   },
   buttonContainer: {
     textAlign: "right",
@@ -73,7 +90,7 @@ function SchedulesForm(props) {
           <FieldArray
             name="schedules"
             render={(arrayHelpers) => (
-              <Grid spacing={4} container>
+              <Grid spacing={2} container>
                 {values.schedules.map((item, index) => {
                   return (
                     <Grid key={index} xs={12} md={4} item>
@@ -81,7 +98,7 @@ function SchedulesForm(props) {
                         <Grid className={classes.control} xs={12} item>
                           <FastField
                             as={TextField}
-                            label="Dia da Semana"
+                            label="Día de la semana"
                             name={`schedules[${index}].weekday`}
                             disabled
                             variant="outlined"
@@ -89,7 +106,7 @@ function SchedulesForm(props) {
                             margin="dense"
                           />
                         </Grid>
-                        <Grid className={classes.control} xs={12} md={6} item>
+                        <Grid className={classes.control} xs={12} sm={6} item>
                           <FastField
                             label={i18n.t("queueModal.serviceHours.startTimeA")}
                             name={`schedules[${index}].startTimeA`}
@@ -101,13 +118,13 @@ function SchedulesForm(props) {
                                 margin="dense"
                                 customInput={TextField}
                                 format="##:##"
-                                className={classes.fullWidth}
+                                className={classes.timeField}
                                 label={i18n.t("queueModal.serviceHours.startTimeA")}
                               />
                             )}
                           </FastField>
                         </Grid>
-                        <Grid className={classes.control} xs={12} md={6} item>
+                        <Grid className={classes.control} xs={12} sm={6} item>
                           <FastField
                             label={i18n.t("queueModal.serviceHours.endTimeA")}
                             name={`schedules[${index}].endTimeA`}
@@ -119,13 +136,13 @@ function SchedulesForm(props) {
                                 margin="dense"
                                 customInput={TextField}
                                 format="##:##"
-                                className={classes.fullWidth}
+                                className={classes.timeField}
                                 label={i18n.t("queueModal.serviceHours.endTimeA")}
                               />
                             )}
                           </FastField>
                         </Grid>
-                        <Grid className={classes.control} xs={12} md={6} item>
+                        <Grid className={classes.control} xs={12} sm={6} item>
                           <FastField
                             label={i18n.t("queueModal.serviceHours.startTimeB")}
                             name={`schedules[${index}].startTimeB`}
@@ -137,13 +154,13 @@ function SchedulesForm(props) {
                                 margin="dense"
                                 customInput={TextField}
                                 format="##:##"
-                                className={classes.fullWidth}
+                                className={classes.timeField}
                                 label={i18n.t("queueModal.serviceHours.startTimeB")}
                               />
                             )}
                           </FastField>
                         </Grid>
-                        <Grid className={classes.control} xs={12} md={6} item>
+                        <Grid className={classes.control} xs={12} sm={6} item>
                           <FastField
                             label={i18n.t("queueModal.serviceHours.endTimeB")}
                             name={`schedules[${index}].endTimeB`}
@@ -155,7 +172,7 @@ function SchedulesForm(props) {
                                 margin="dense"
                                 customInput={TextField}
                                 format="##:##"
-                                className={classes.fullWidth}
+                                className={classes.timeField}
                                 label={i18n.t("queueModal.serviceHours.endTimeB")}
                               />
                             )}

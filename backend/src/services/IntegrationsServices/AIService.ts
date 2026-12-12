@@ -9,6 +9,7 @@ import Contact from "../../models/Contact";
 import Message from "../../models/Message";
 import Prompt from "../../models/Prompt";
 import Queue from "../../models/Queue";
+import Company from "../../models/Company";
 import Whatsapp from "../../models/Whatsapp";
 import TicketNote from "../../models/TicketNote";
 import TicketTraking from "../../models/TicketTraking";
@@ -166,6 +167,61 @@ const resolveTargetJid = async (ticket: Ticket, contact: Contact, fallbackJid?: 
   const cleanDigits = (contact?.number || "").replace(/\D/g, "");
   if (cleanDigits.length >= 14) return `${cleanDigits}@lid`;
   return `${cleanDigits}@s.whatsapp.net`;
+};
+
+const parseTimeToMinutes = (timeStr?: string | null): number | null => {
+  if (!timeStr || typeof timeStr !== "string") return null;
+  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return null;
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  if (Number.isNaN(h) || Number.isNaN(m) || h < 0 || h > 23 || m < 0 || m > 59) return null;
+  return h * 60 + m;
+};
+
+const evaluateSchedulesStatus = (
+  schedules: any,
+  weekdayEn: string,
+  minutesOfDay: number
+): { hasConfiguredSchedules: boolean; isOpen: boolean; todayRangesText: string } => {
+  if (!Array.isArray(schedules) || schedules.length === 0) {
+    return { hasConfiguredSchedules: false, isOpen: false, todayRangesText: "" };
+  }
+
+  const getRangesFromDay = (day: any): Array<{ start: number; end: number; label: string }> => {
+    if (!day) return [];
+    const candidates: Array<[string | undefined, string | undefined]> = [
+      [day.startTimeA, day.endTimeA],
+      [day.startTimeB, day.endTimeB],
+      [day.startTime, day.endTime]
+    ];
+    const ranges: Array<{ start: number; end: number; label: string }> = [];
+    for (const [sStr, eStr] of candidates) {
+      const s = parseTimeToMinutes(sStr);
+      const e = parseTimeToMinutes(eStr);
+      if (s !== null && e !== null && s < e) {
+        ranges.push({ start: s, end: e, label: `${String(sStr).trim()} - ${String(eStr).trim()}` });
+      }
+    }
+    return ranges;
+  };
+
+  const hasConfiguredSchedules = schedules.some((day) => getRangesFromDay(day).length > 0);
+  if (!hasConfiguredSchedules) {
+    return { hasConfiguredSchedules: false, isOpen: false, todayRangesText: "" };
+  }
+
+  const todayEntry = schedules.find(
+    (d) => typeof d?.weekdayEn === "string" && d.weekdayEn.toLowerCase() === weekdayEn.toLowerCase()
+  );
+  const todayRanges = getRangesFromDay(todayEntry);
+  if (todayRanges.length === 0) {
+    return { hasConfiguredSchedules: true, isOpen: false, todayRangesText: "Cerrado todo el día" };
+  }
+
+  const isOpen = todayRanges.some((r) => minutesOfDay >= r.start && minutesOfDay < r.end);
+  const todayRangesText = todayRanges.map((r) => r.label).join(" y ");
+  return { hasConfiguredSchedules: true, isOpen, todayRangesText };
 };
 
 export const resolvePromptForTicket = async (ticket: Ticket): Promise<Prompt | null> => {
@@ -669,25 +725,65 @@ export const runAIAgent = async ({
 
   const now = new Date();
   const serverTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "local";
-  const formattedServerDateTime = now.toLocaleString("es-ES", {
+  const dateTimeFormatter = new Intl.DateTimeFormat("es-ES", {
     weekday: "long",
     year: "numeric",
     month: "long",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false
+    hourCycle: "h23"
   });
+  const formattedServerDateTime = dateTimeFormatter.format(now);
+  const parts = dateTimeFormatter.formatToParts(now);
+  const dateTime: Record<string, string> = {};
+  for (const part of parts) {
+    if (part.type !== "literal") {
+      dateTime[part.type] = part.value;
+    }
+  }
+  const minutesOfDay = Number(dateTime.hour || 0) * 60 + Number(dateTime.minute || 0);
+  const weekdayEn = new Intl.DateTimeFormat("en-US", { weekday: "long" }).format(now).toLowerCase();
+
   const offsetMinutes = -now.getTimezoneOffset();
   const offsetSign = offsetMinutes >= 0 ? "+" : "-";
   const absHours = Math.floor(Math.abs(offsetMinutes) / 60);
   const absMins = Math.abs(offsetMinutes) % 60;
   const gmtOffset = `GMT${offsetSign}${absHours}${absMins > 0 ? `:${String(absMins).padStart(2, "0")}` : ""}`;
 
+  // Evaluar horario real configurado en la Cola (o Empresa) para darle a la IA el estado exacto DENTRO/FUERA
+  let scheduleEval = { hasConfiguredSchedules: false, isOpen: false, todayRangesText: "" };
+  try {
+    if (ticket.queueId) {
+      const queue = ticket.queue || (await Queue.findByPk(ticket.queueId));
+      if (queue?.schedules) {
+        scheduleEval = evaluateSchedulesStatus(queue.schedules, weekdayEn, minutesOfDay);
+      }
+    }
+    if (!scheduleEval.hasConfiguredSchedules && ticket.companyId) {
+      const company = await Company.findByPk(ticket.companyId);
+      if (company?.schedules) {
+        scheduleEval = evaluateSchedulesStatus(company.schedules, weekdayEn, minutesOfDay);
+      }
+    }
+  } catch (errSched) {
+    logger.warn("[AIService] No se pudo evaluar horario configurado:", errSched);
+  }
+
   const systemParts = [
     `Eres un asistente virtual amable y profesional llamado ${aiConfig.name || "Asesor Virtual"}.`,
     `El cliente se llama ${cleanContactName}.`,
     `Fecha y hora actual del servidor: ${formattedServerDateTime} (${serverTimeZone}, ${gmtOffset}).`,
+    ...(scheduleEval.hasConfiguredSchedules
+      ? [
+          `Horario de atención humana configurado para hoy (${dateTime.weekday || weekdayEn}): ${scheduleEval.todayRangesText}.`,
+          `Estado de atención humana en este momento: ${
+            scheduleEval.isOpen
+              ? "DENTRO DE HORARIO (hay asesores humanos disponibles en este horario)."
+              : "FUERA DE HORARIO (NO hay asesores humanos disponibles en este momento; si el cliente pregunta por atención humana o si está abierto, infórmale que estamos fuera de horario y NO digas que hay asesores disponibles ahora)."
+          }`
+        ]
+      : []),
     `Responde de forma clara, natural y concisa en español (máximo aproximado ${aiConfig.maxTokens || 300} tokens).`,
     effectivePrompt
   ];
