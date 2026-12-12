@@ -819,6 +819,12 @@ export const runAIAgent = async ({
   }
 
   try {
+    // Mostrar "escribiendo..." (o "grabando audio...") mientras la IA procesa
+    const presenceType = aiConfig.voice && aiConfig.voice !== "texto" ? "recording" : "composing";
+    if (typeof (wbot as any)?.sendPresenceUpdate === "function") {
+      (wbot as any).sendPresenceUpdate(presenceType, targetJid).catch(() => {});
+    }
+
     const response = await axios.post(
       endpoint.url,
       {
@@ -854,7 +860,7 @@ export const runAIAgent = async ({
     while ((noteMatch = noteRegex.exec(aiReply)) !== null) {
       const noteContent = noteMatch[1]?.trim();
       if (noteContent) {
-        await createInternalNoteAndEmit(ticket, contact, noteContent, null);
+        createInternalNoteAndEmit(ticket, contact, noteContent, null).catch(() => {});
       }
     }
     aiReply = aiReply.replace(/\[NOTA_INTERNA:\s*[^\]]+\]/gi, "").trim();
@@ -894,6 +900,10 @@ export const runAIAgent = async ({
     // Nota: El Agente IA permanece activo en Esperando hasta que un asesor humano acepte el ticket (pase a Atendiendo).
   } catch (err: any) {
     logger.error(`[AIService] Error consultando proveedor ${providerKey} (${chosenModel}):`, err?.response?.data || err?.message || err);
+  } finally {
+    if (typeof (wbot as any)?.sendPresenceUpdate === "function") {
+      (wbot as any).sendPresenceUpdate("paused", targetJid).catch(() => {});
+    }
   }
 };
 
