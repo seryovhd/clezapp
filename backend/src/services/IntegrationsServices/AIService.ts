@@ -368,10 +368,6 @@ export const switchTicketBotMode = async ({
 }): Promise<Ticket> => {
   const wasBotActive = ticket.botActive !== false;
 
-  if (!botActive && wasBotActive && !skipHandoffMessage) {
-    await dispatchHandoffMessage(ticket, wbot);
-  }
-
   const updateFields: any = { botActive };
   if (!botActive) {
     // Pausar también Typebot/integraciones activas al pasar a Humano
@@ -380,15 +376,6 @@ export const switchTicketBotMode = async ({
   }
 
   await ticket.update(updateFields);
-  await ticket.reload({
-    include: [
-      { model: Contact, as: "contact", include: ["extraInfo"] },
-      { model: Queue, as: "queue" },
-      "user",
-      "tags",
-      "whatsapp"
-    ]
-  });
 
   try {
     const io = getIO();
@@ -400,6 +387,13 @@ export const switchTicketBotMode = async ({
         ticket
       });
   } catch (e) {}
+
+  // Enviar mensaje de salida a humano en segundo plano sin bloquear el cambio en la UI
+  if (!botActive && wasBotActive && !skipHandoffMessage) {
+    dispatchHandoffMessage(ticket, wbot).catch((errHandoff) => {
+      logger.warn("[AIService] Error en envío asíncrono de salida a humano:", errHandoff);
+    });
+  }
 
   return ticket;
 };

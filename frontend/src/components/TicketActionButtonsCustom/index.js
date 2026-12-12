@@ -1,5 +1,5 @@
 // TicketActionButtonsCustom.js
-import React, { useContext, useState, useRef } from "react";
+import React, { useContext, useState, useRef, useEffect } from "react";
 import { useHistory } from "react-router-dom";
 import {
 	makeStyles,
@@ -161,14 +161,24 @@ const TicketActionButtonsCustom = ({ ticket, handleClose }) => {
 		setScheduleModalOpen(false);
 		setContactId(null);
 	};
+	const [optimisticBotActive, setOptimisticBotActive] = useState(null);
+	const [botSwitching, setBotSwitching] = useState(false);
+
+	useEffect(() => {
+		setOptimisticBotActive(null);
+	}, [ticket?.id, ticket?.botActive]);
+
 	const handleToggleBotMode = async (newBotActive) => {
-		setLoading(true);
+		if (botSwitching) return;
+		setOptimisticBotActive(newBotActive);
+		setBotSwitching(true);
 		try {
 			await api.put(`/tickets/${ticket.id}/bot-mode`, { botActive: newBotActive });
 		} catch (err) {
+			setOptimisticBotActive(null);
 			toastError(err);
 		} finally {
-			setLoading(false);
+			setBotSwitching(false);
 		}
 	};
 
@@ -177,50 +187,54 @@ const TicketActionButtonsCustom = ({ ticket, handleClose }) => {
 	if (!ticket || !ticket.id) {
 		return null;
 	}
-	const isBotActive = ticket.botActive !== false;
+	const isBotActive = optimisticBotActive !== null ? optimisticBotActive : ticket.botActive !== false;
 	const hasAiAgent = Boolean(ticket.promptId || ticket.queue?.promptId || ticket.whatsapp?.promptId);
 	return (
 		<div className={classes.actionButtons} style={{ display: "flex", alignItems: "center", gap: isMobile ? 4 : 6 }}>
 			{ticket.status !== "closed" && !ticket.isGroup && hasAiAgent && (
-				<ButtonGroup size="small" variant="outlined" style={{ borderRadius: 16, overflow: "hidden" }}>
-					<Tooltip title="Modo Bot (IA)">
-						<Button
-							onClick={() => !isBotActive && handleToggleBotMode(true)}
-							startIcon={!isMobile ? <AndroidIcon style={{ fontSize: 16 }} /> : null}
-							disabled={loading}
-							aria-label="Bot"
-							style={{
-								textTransform: "none",
-								fontWeight: isBotActive ? 700 : 500,
-								minWidth: isMobile ? 32 : undefined,
-								padding: isMobile ? "4px 8px" : "3px 10px",
-								backgroundColor: isBotActive ? "#0ea5e9" : "transparent",
-								color: isBotActive ? "#fff" : (theme.palette.type === "dark" ? "#cbd5e1" : "#475569"),
-								borderColor: isBotActive ? "#0ea5e9" : undefined
-							}}
-						>
-							{isMobile ? <AndroidIcon style={{ fontSize: 17 }} /> : "Bot"}
-						</Button>
-					</Tooltip>
-					<Tooltip title="Modo Humano">
-						<Button
-							onClick={() => isBotActive && handleToggleBotMode(false)}
-							startIcon={!isMobile ? <PersonIcon style={{ fontSize: 16 }} /> : null}
-							disabled={loading}
-							aria-label="Humano"
-							style={{
-								textTransform: "none",
-								fontWeight: !isBotActive ? 700 : 500,
-								minWidth: isMobile ? 32 : undefined,
-								padding: isMobile ? "4px 8px" : "3px 10px",
-								backgroundColor: !isBotActive ? "#f59e0b" : "transparent",
-								color: !isBotActive ? "#fff" : (theme.palette.type === "dark" ? "#cbd5e1" : "#475569"),
-								borderColor: !isBotActive ? "#f59e0b" : undefined
-							}}
-						>
-							{isMobile ? <PersonIcon style={{ fontSize: 17 }} /> : "Humano"}
-						</Button>
-					</Tooltip>
+				<ButtonGroup
+					size="small"
+					variant="outlined"
+					style={{ borderRadius: 16, overflow: "hidden", flexShrink: 0 }}
+				>
+					<Button
+						title="Modo Bot (IA)"
+						onClick={() => !isBotActive && handleToggleBotMode(true)}
+						startIcon={!isMobile ? <AndroidIcon style={{ fontSize: 16 }} /> : null}
+						disabled={botSwitching}
+						aria-label="Bot"
+						style={{
+							textTransform: "none",
+							fontWeight: isBotActive ? 700 : 500,
+							minWidth: isMobile ? 34 : undefined,
+							minHeight: isMobile ? 30 : undefined,
+							padding: isMobile ? "4px 8px" : "3px 10px",
+							backgroundColor: isBotActive ? "#0ea5e9" : "transparent",
+							color: isBotActive ? "#fff" : (theme.palette.type === "dark" ? "#cbd5e1" : "#475569"),
+							borderColor: isBotActive ? "#0ea5e9" : undefined
+						}}
+					>
+						{isMobile ? <AndroidIcon style={{ fontSize: 17 }} /> : "Bot"}
+					</Button>
+					<Button
+						title="Modo Humano"
+						onClick={() => isBotActive && handleToggleBotMode(false)}
+						startIcon={!isMobile ? <PersonIcon style={{ fontSize: 16 }} /> : null}
+						disabled={botSwitching}
+						aria-label="Humano"
+						style={{
+							textTransform: "none",
+							fontWeight: !isBotActive ? 700 : 500,
+							minWidth: isMobile ? 34 : undefined,
+							minHeight: isMobile ? 30 : undefined,
+							padding: isMobile ? "4px 8px" : "3px 10px",
+							backgroundColor: !isBotActive ? "#f59e0b" : "transparent",
+							color: !isBotActive ? "#fff" : (theme.palette.type === "dark" ? "#cbd5e1" : "#475569"),
+							borderColor: !isBotActive ? "#f59e0b" : undefined
+						}}
+					>
+						{isMobile ? <PersonIcon style={{ fontSize: 17 }} /> : "Humano"}
+					</Button>
 				</ButtonGroup>
 			)}
 			{ticket.status === "closed" && (
