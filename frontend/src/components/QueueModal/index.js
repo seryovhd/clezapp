@@ -108,15 +108,7 @@ const QueueModal = ({ open, onClose, queueId }) => {
   const [queueEditable, setQueueEditable] = useState(true);
   const [confirmationOpen, setConfirmationOpen] = useState(false);
 
-  const [schedules, setSchedules] = useState([
-    { weekday: "Lunes", weekdayEn: "monday", startTime: "08:00", endTime: "18:00", },
-    { weekday: "Martes", weekdayEn: "tuesday", startTime: "08:00", endTime: "18:00", },
-    { weekday: "Miércoles", weekdayEn: "wednesday", startTime: "08:00", endTime: "18:00", },
-    { weekday: "Jueves", weekdayEn: "thursday", startTime: "08:00", endTime: "18:00", },
-    { weekday: "Viernes", weekdayEn: "friday", startTime: "08:00", endTime: "18:00", },
-    { weekday: "Sábado", weekdayEn: "saturday", startTime: "08:00", endTime: "12:00", },
-    { weekday: "Domingo", weekdayEn: "sunday", startTime: "00:00", endTime: "00:00", },
-  ]);
+  const [schedules, setSchedules] = useState([]);
   const [selectedPrompt, setSelectedPrompt] = useState(null);
   const [prompts, setPrompts] = useState([]);
 
@@ -164,7 +156,7 @@ const QueueModal = ({ open, onClose, queueId }) => {
         });
         data.promptId ? setSelectedPrompt(data.promptId) : setSelectedPrompt(null);
 
-        setSchedules(data.schedules);
+        setSchedules(Array.isArray(data.schedules) ? data.schedules : []);
       } catch (err) {
         toastError(err);
       }
