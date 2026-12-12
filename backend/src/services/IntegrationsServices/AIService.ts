@@ -667,9 +667,27 @@ export const runAIAgent = async ({
     }
   }
 
+  const now = new Date();
+  const serverTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "local";
+  const formattedServerDateTime = now.toLocaleString("es-ES", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  });
+  const offsetMinutes = -now.getTimezoneOffset();
+  const offsetSign = offsetMinutes >= 0 ? "+" : "-";
+  const absHours = Math.floor(Math.abs(offsetMinutes) / 60);
+  const absMins = Math.abs(offsetMinutes) % 60;
+  const gmtOffset = `GMT${offsetSign}${absHours}${absMins > 0 ? `:${String(absMins).padStart(2, "0")}` : ""}`;
+
   const systemParts = [
     `Eres un asistente virtual amable y profesional llamado ${aiConfig.name || "Asesor Virtual"}.`,
     `El cliente se llama ${cleanContactName}.`,
+    `Fecha y hora actual del servidor: ${formattedServerDateTime} (${serverTimeZone}, ${gmtOffset}).`,
     `Responde de forma clara, natural y concisa en español (máximo aproximado ${aiConfig.maxTokens || 300} tokens).`,
     effectivePrompt
   ];
