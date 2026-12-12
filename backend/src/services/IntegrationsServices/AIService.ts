@@ -751,11 +751,18 @@ export const runAIAgent = async ({
   const absMins = Math.abs(offsetMinutes) % 60;
   const gmtOffset = `GMT${offsetSign}${absHours}${absMins > 0 ? `:${String(absMins).padStart(2, "0")}` : ""}`;
 
-  // Evaluar horario real configurado en la Cola (o Empresa) para darle a la IA el estado exacto DENTRO/FUERA
+  // Evaluar horario real configurado en la Cola (o Empresa) y cargar departamentos disponibles
+  let companyQueues: Queue[] = [];
   let scheduleEval = { hasConfiguredSchedules: false, isOpen: false, todayRangesText: "" };
   try {
+    if (ticket.companyId) {
+      companyQueues = await Queue.findAll({
+        where: { companyId: ticket.companyId },
+        order: [["orderQueue", "ASC"], ["id", "ASC"]]
+      });
+    }
     if (ticket.queueId) {
-      const queue = ticket.queue || (await Queue.findByPk(ticket.queueId));
+      const queue = companyQueues.find((q) => q.id === ticket.queueId) || ticket.queue || (await Queue.findByPk(ticket.queueId));
       if (queue?.schedules) {
         scheduleEval = evaluateSchedulesStatus(queue.schedules, weekdayEn, minutesOfDay);
       }
@@ -769,6 +776,8 @@ export const runAIAgent = async ({
   } catch (errSched) {
     logger.warn("[AIService] No se pudo evaluar horario configurado:", errSched);
   }
+
+  const transferableQueues = companyQueues.filter((q) => q.id !== ticket.queueId);
 
   const systemParts = [
     `Eres un asistente virtual amable y profesional llamado ${aiConfig.name || "Asesor Virtual"}.`,
@@ -795,7 +804,15 @@ export const runAIAgent = async ({
   systemParts.push(
     `\n--- REGLAS INTERNAS OCULTAS (EL CLIENTE NO LAS VE) ---\n` +
       `- Si recopilaste datos importantes del cliente (producto, presupuesto, horario, comprobante o resumen de problema), incluye al final una nota interna breve con el formato: [NOTA_INTERNA: resumen directo]. NUNCA escribas la palabra "Cliente" ni el nombre del contacto al inicio; empieza directo con la acción o dato (ej: "Quiere Netflix (S/15)", "Pagó S/25 por Yape").\n` +
-      `- No desactives ni cierres la conversación por tu cuenta; sigue atendiendo al cliente hasta que un asesor humano acepte el ticket.`
+      `- No desactives ni cierres la conversación por tu cuenta; sigue atendiendo al cliente hasta que un asesor humano acepte el ticket.` +
+      (transferableQueues.length > 0
+        ? `\n\n--- DEPARTAMENTOS / FILAS DISPONIBLES PARA TRANSFERIR ---\n` +
+          companyQueues
+            .map((q) => `- ID ${q.id}: ${q.name}${q.id === ticket.queueId ? " (departamento actual)" : ""}`)
+            .join("\n") +
+          `\n- REGLA DE TRANSFERENCIA ESTRICTA: NO transfieras por preguntas generales, consultas de precios, curiosidad o mensajes ambiguos; respóndelos tú mismo en el departamento actual.\n` +
+          `- Solo cuando el cliente cumpla claramente el criterio para pasar a otro departamento distinto al actual, incluye al final de tu respuesta la etiqueta oculta: [TRANSFERIR_FILA: ID] (por ejemplo: [TRANSFERIR_FILA: ${transferableQueues[0].id}]). El cliente nunca verá esa etiqueta.`
+        : "")
   );
 
   const chatMessages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
@@ -855,6 +872,18 @@ export const runAIAgent = async ({
         .trim();
     }
 
+    let targetQueueToTransfer: Queue | undefined;
+    const transferRegex = /\[TRANSFERIR_FILA:\s*(\d+)\]/gi;
+    let transferMatch: RegExpExecArray | null;
+    while ((transferMatch = transferRegex.exec(aiReply)) !== null) {
+      const candidateId = Number(transferMatch[1]);
+      const foundQueue = companyQueues.find((q) => q.id === candidateId && q.id !== ticket.queueId);
+      if (foundQueue) {
+        targetQueueToTransfer = foundQueue;
+      }
+    }
+    aiReply = aiReply.replace(/\[TRANSFERIR_FILA:\s*\d+\]/gi, "").trim();
+
     const noteRegex = /\[NOTA_INTERNA:\s*([^\]]+)\]/gi;
     let noteMatch: RegExpExecArray | null;
     while ((noteMatch = noteRegex.exec(aiReply)) !== null) {
@@ -894,6 +923,31 @@ export const runAIAgent = async ({
           logger.warn("[AIService] Error enviando audio TTS, enviando en texto:", errAudio);
           await sendTextAndSave(wbot, targetJid, aiReply, ticket, contact);
         }
+      }
+    }
+
+    // 6. Si la IA indicó transferencia válida a otro departamento, mover el ticket al instante
+    if (targetQueueToTransfer) {
+      try {
+        await UpdateTicketService({
+          ticketData: {
+            queueId: targetQueueToTransfer.id,
+            status: "pending",
+            promptId: targetQueueToTransfer.promptId || null,
+            useIntegration: false,
+            integrationId: null
+          },
+          ticketId: ticket.id,
+          companyId: ticket.companyId
+        });
+        if (!targetQueueToTransfer.promptId) {
+          await Ticket.update({ botActive: false }, { where: { id: ticket.id } });
+        }
+        logger.info(
+          `[AIService] 🔀 Ticket ${ticket.id} transferido por IA a fila ${targetQueueToTransfer.id} (${targetQueueToTransfer.name})`
+        );
+      } catch (errTransfer) {
+        logger.warn(`[AIService] Error transfiriendo ticket ${ticket.id} a fila ${targetQueueToTransfer.id}:`, errTransfer);
       }
     }
 
