@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { useHistory, useParams } from "react-router-dom";
 
 import clsx from "clsx";
@@ -396,27 +396,29 @@ const Ticket = ({ onBack, onHeaderExpandedChange } = {}) => {
     };
   }, [ticketId, user, history, calculate24HourWindow]);
 
+  const ticketRef = useRef(ticket);
+  ticketRef.current = ticket;
+
   useEffect(() => {
     const companyId = localStorage.getItem("companyId");
     const socket = socketManager.getSocket(companyId);
 
-    const joinTargetRoom = (tId) => {
+    const joinTargetRoom = () => {
+      const tId = ticketRef.current?.id || ticketId;
       if (tId) {
         socket.emit("joinChatBox", `${tId}`);
       }
     };
 
-    socket.on("ready", () => {
-      joinTargetRoom(ticket?.id || ticketId);
-    });
-
-    joinTargetRoom(ticket?.id || ticketId);
+    socket.on("ready", joinTargetRoom);
+    joinTargetRoom();
 
     socket.on(`company-${companyId}-ticket`, (data) => {
+      const currentTicket = ticketRef.current;
       const isTarget =
         data?.ticket &&
-        (data.ticket.id === ticket?.id ||
-          (ticket?.uuid && String(data.ticket.uuid) === String(ticket.uuid)) ||
+        (data.ticket.id === currentTicket?.id ||
+          (currentTicket?.uuid && String(data.ticket.uuid) === String(currentTicket.uuid)) ||
           String(data.ticket.uuid) === String(ticketId));
 
       if (data.action === "update" && isTarget) {
@@ -427,7 +429,7 @@ const Ticket = ({ onBack, onHeaderExpandedChange } = {}) => {
         }
       }
 
-      if (data.action === "delete" && (data.ticketId === ticket?.id || String(data.ticketId) === String(ticket?.id))) {
+      if (data.action === "delete" && (data.ticketId === currentTicket?.id || String(data.ticketId) === String(currentTicket?.id))) {
         history.push("/tickets");
       }
     });
@@ -444,15 +446,16 @@ const Ticket = ({ onBack, onHeaderExpandedChange } = {}) => {
     });
 
     socket.on(`company-${companyId}-appMessage`, (data) => {
+      const currentTicket = ticketRef.current;
       const isTargetMsg =
         data?.message &&
-        (data.message.ticketId === ticket?.id ||
-          String(data.message.ticketId) === String(ticket?.id) ||
+        (data.message.ticketId === currentTicket?.id ||
+          String(data.message.ticketId) === String(currentTicket?.id) ||
           String(data.message.ticketId) === String(ticketId));
 
       if (data.action === "create" && isTargetMsg) {
-        if (!data.message.fromMe && (ticket?.whatsapp?.type === "whatsapp_business" || ticket?.whatsapp?.type === "facebook_messenger")) {
-          calculate24HourWindow(ticket?.id || data.message.ticketId);
+        if (!data.message.fromMe && (currentTicket?.whatsapp?.type === "whatsapp_business" || currentTicket?.whatsapp?.type === "facebook_messenger")) {
+          calculate24HourWindow(currentTicket?.id || data.message.ticketId);
         }
       }
     });
@@ -460,7 +463,7 @@ const Ticket = ({ onBack, onHeaderExpandedChange } = {}) => {
     return () => {
       socket.disconnect();
     };
-  }, [ticketId, ticket, history, socketManager, calculate24HourWindow]);
+  }, [ticketId, ticket?.id, history, socketManager, calculate24HourWindow]);
 
   const handleDrawerOpen = () => {
     setDrawerOpen(true);

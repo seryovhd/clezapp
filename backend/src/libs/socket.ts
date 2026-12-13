@@ -20,7 +20,7 @@ interface TokenPayload {
 
 let io: SocketIO;
 // Criar instância do limitador de taxa global
-const rateLimiter = new SocketRateLimiter(1000, 20); // 20 eventos por segundo por usuário
+const rateLimiter = new SocketRateLimiter(1000, 50); // 50 eventos por segundo por usuário
 // Criar instância de criptografia
 const socketCrypto = new SocketCrypto();
 
@@ -30,9 +30,9 @@ export const initIO = (httpServer: Server): SocketIO => {
       origin: process.env.FRONTEND_URL
     },
     path: "/socket.io/",
-    connectTimeout: 10000,
-    pingTimeout: 10000,
-    pingInterval: 10000,
+    connectTimeout: 20000,
+    pingTimeout: 60000,
+    pingInterval: 25000,
     allowUpgrades: true,
     transports: ["websocket"]
   });

@@ -786,12 +786,15 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
     };
   }, [pageNumber, ticketId]);
 
+  const ticketRef = useRef(ticket);
+  ticketRef.current = ticket;
+
   useEffect(() => {
     const companyId = localStorage.getItem("companyId");
     const socket = socketManager.getSocket(companyId);
 
     const joinTargetRoom = () => {
-      const target = ticket?.id || (!isNaN(Number(ticketId)) ? ticketId : null);
+      const target = ticketRef.current?.id || (!isNaN(Number(ticketId)) ? ticketId : null);
       if (target) {
         socket.emit("joinChatBox", `${target}`);
       }
@@ -806,16 +809,17 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
     const onAppMessage = (data) => {
       if (!data?.message) return;
 
+      const currentTicket = ticketRef.current;
       const activeId = currentTicketId.current;
       const isTargetTicket =
         (activeId != null && String(data.message.ticketId) === String(activeId)) ||
-        (ticket?.id != null && String(data.message.ticketId) === String(ticket.id)) ||
-        (ticket?.uuid != null && String(data.message.ticketId) === String(ticket.uuid));
+        (currentTicket?.id != null && String(data.message.ticketId) === String(currentTicket.id)) ||
+        (currentTicket?.uuid != null && String(data.message.ticketId) === String(currentTicket.uuid));
 
       if (data.action === "create" && isTargetTicket) {
         dispatch({ type: "ADD_MESSAGE", payload: data.message });
-        const cacheKey = ticket?.id ? String(ticket.id) : String(currentTicketId.current);
-        const cached = recentMessagesCache.get(cacheKey) || (ticket?.uuid && recentMessagesCache.get(String(ticket.uuid)));
+        const cacheKey = currentTicket?.id ? String(currentTicket.id) : String(currentTicketId.current);
+        const cached = recentMessagesCache.get(cacheKey) || (currentTicket?.uuid && recentMessagesCache.get(String(currentTicket.uuid)));
         if (cached) {
           const exists = cached.messages.some((m) => m.id === data.message.id);
           if (!exists) {
@@ -823,7 +827,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
               cacheKey,
               sortMessages([...cached.messages, data.message]),
               cached.hasMore,
-              ticket?.uuid
+              currentTicket?.uuid
             );
           }
         }
@@ -840,8 +844,8 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
         });
 
         // Sincronizar de inmediato la caché en memoria para que al alternar chats no vuelva el texto antiguo
-        const cacheKey = ticket?.id ? String(ticket.id) : String(currentTicketId.current);
-        const cached = recentMessagesCache.get(cacheKey) || (ticket?.uuid && recentMessagesCache.get(String(ticket.uuid)));
+        const cacheKey = currentTicket?.id ? String(currentTicket.id) : String(currentTicketId.current);
+        const cached = recentMessagesCache.get(cacheKey) || (currentTicket?.uuid && recentMessagesCache.get(String(currentTicket.uuid)));
         if (cached) {
           const updatedCached = cached.messages.map((m) =>
             m.id === data.message.id
@@ -852,7 +856,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
             cacheKey,
             updatedCached,
             cached.hasMore,
-            ticket?.uuid
+            currentTicket?.uuid
           );
         }
       }
@@ -861,15 +865,10 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
     socket.on("ready", onReady);
     socket.on(`company-${companyId}-appMessage`, onAppMessage);
 
-    if (ticket?.id && socket.connected) {
-      socket.emit("joinChatBox", `${ticket.id}`);
-    }
-
     return () => {
-      socket.off("ready", onReady);
-      socket.off(`company-${companyId}-appMessage`, onAppMessage);
+      socket.disconnect();
     };
-  }, [ticketId, ticket, socketManager]);
+  }, [ticketId, ticket?.id, socketManager]);
 
   const loadMore = () => {
     setPageNumber((prevPageNumber) => prevPageNumber + 1);

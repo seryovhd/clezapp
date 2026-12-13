@@ -9,7 +9,7 @@ class ManagedSocket {
     this.callbacks = [];
     this.joins = [];
 
-    this.rawSocket.on("connect", () => {
+    this._onConnect = () => {
       if (this.rawSocket.io.opts.query?.r && !this.rawSocket.recovered) {
         const refreshJoinsOnReady = () => {
           for (const j of this.joins) {
@@ -23,7 +23,9 @@ class ManagedSocket {
         }
         this.rawSocket.on("ready", refreshJoinsOnReady);
       }
-    });
+    };
+
+    this.rawSocket.on("connect", this._onConnect);
   }
   
   on(event, callback) {
@@ -49,12 +51,23 @@ class ManagedSocket {
   
   emit(event, ...params) {
     if (event.startsWith("join")) {
-      this.joins.push({ event: event.substring(4), params });
+      const joinEvent = event.substring(4);
+      const joinKey = JSON.stringify(params);
+      const alreadyJoined = this.joins.some(
+        (j) => j.event === joinEvent && JSON.stringify(j.params) === joinKey
+      );
+      if (alreadyJoined) {
+        return this.rawSocket;
+      }
+      this.joins.push({ event: joinEvent, params });
     }
     return this.rawSocket.emit(event, ...params);
   }
   
   disconnect() {
+    if (this._onConnect) {
+      this.rawSocket.off("connect", this._onConnect);
+    }
     for (const j of this.joins) {
       this.rawSocket.emit(`leave${j.event}`, ...j.params);
     }
@@ -85,7 +98,7 @@ const SocketManager = {
       userId = localStorage.getItem("userId");
     }
 
-    if (!companyId && !this.currentSocket) {
+    if (!companyId) {
       return new DummySocket();
     }
 
@@ -119,8 +132,10 @@ const SocketManager = {
       
       this.currentSocket = openSocket(process.env.REACT_APP_BACKEND_URL, {
         transports: ["websocket"],
-        pingTimeout: 10000,
-        pingInterval: 10000,
+        pingTimeout: 60000,
+        pingInterval: 25000,
+        reconnection: true,
+        reconnectionAttempts: Infinity,
         reconnectionDelay: 1000,
         reconnectionDelayMax: 5000,
         query: { token },
@@ -132,7 +147,12 @@ const SocketManager = {
         }
       });
 
+      this.currentSocket.on("ready", () => {
+        this.socketReady = true;
+      });
+
       this.currentSocket.io.on("reconnect_attempt", () => {
+        this.socketReady = false;
         this.currentSocket.io.opts.query.r = 1;
         token = JSON.parse(localStorage.getItem("token"));
         if ( isExpired(token) ) {
@@ -143,6 +163,7 @@ const SocketManager = {
       });
       
       this.currentSocket.on("disconnect", (reason) => {
+        this.socketReady = false;
         if (reason.startsWith("io server disconnect")) {
           token = JSON.parse(localStorage.getItem("token"));
           if ( isExpired(token) ) {
@@ -153,10 +174,6 @@ const SocketManager = {
           this.currentSocket.io.opts.query.r = 1;
           this.currentSocket.connect();
         }        
-      });
-
-      this.onReady(() => {
-        this.socketReady = true;
       });
     }
     
