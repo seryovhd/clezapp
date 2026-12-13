@@ -3053,22 +3053,37 @@ const handleMessage = async (
         const phoneMatch = cleanDigits.match(/\b(\d{8,14})\b/) || bodyMessage.replace(/[\s\-\(\)]/g, "").match(/(?:\+)?(\d{8,14})/);
         const candidate = phoneMatch ? (phoneMatch[1] || phoneMatch[0]) : "";
         if (candidate && candidate !== lidNumber && candidate.length >= 8 && candidate.length <= 14) {
-          // Normalizar y validar mediante onWhatsApp (Método A)
-          const normalized = await IdentityResolverService.verifyAndNormalizePhoneNumber(
+          // Verificación silenciosa: existencia en WhatsApp + coincidencia de LID cuando esté disponible
+          const verification = await IdentityResolverService.verifyPhoneBelongsToLid(
             candidate,
+            lidNumber,
             companyId,
             wbot
           );
 
-          detectedRealNumber = normalized;
-          logger.info(`📱 [LID -> JID] Número real verificado con onWhatsApp para contacto LID ${lidNumber}: ${candidate} -> ${detectedRealNumber}`);
+          if (verification.accepted) {
+            detectedRealNumber = verification.normalized;
+            logger.info(
+              `📱 [LID -> JID] Número verificado silenciosamente para LID ${lidNumber}: ${candidate} -> ${detectedRealNumber} (matchLID=${verification.confirmedMatch})`
+            );
 
-          // Enviar confirmación al usuario
-          const confirmNotice = `✅ ¡Muchas gracias! Tu número *+${detectedRealNumber}* ha sido verificado y registrado correctamente en tu ficha de cliente.`;
-          try {
-            await wbot.sendMessage(msg.key.remoteJid!, { text: confirmNotice }, { quoted: msg as any });
-          } catch (eNotice) {
-            logger.error("Error enviando confirmación de número:", eNotice);
+            // Enviar confirmación al usuario
+            const confirmNotice = `✅ ¡Muchas gracias! Tu número *+${detectedRealNumber}* ha sido verificado y registrado correctamente en tu ficha de cliente.`;
+            try {
+              await wbot.sendMessage(msg.key.remoteJid!, { text: confirmNotice }, { quoted: msg as any });
+            } catch (eNotice) {
+              logger.error("Error enviando confirmación de número:", eNotice);
+            }
+          } else {
+            const rejectNotice =
+              verification.reason === "LID_MISMATCH"
+                ? `⚠️ El número *+${verification.normalized}* pertenece a otra cuenta de WhatsApp y no coincide con tu usuario actual. Por favor, envíanos *tu propio* número de WhatsApp (incluyendo el código de país, ej: *51920383448*).`
+                : `⚠️ El número *${candidate}* no aparece registrado en WhatsApp. Por favor, verifica e inclúyelo con el código de país (ej: *51920383448*).`;
+            try {
+              await wbot.sendMessage(msg.key.remoteJid!, { text: rejectNotice }, { quoted: msg as any });
+            } catch (eNotice) {
+              logger.error("Error enviando rechazo de verificación silenciosa:", eNotice);
+            }
           }
         }
       }

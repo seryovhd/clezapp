@@ -271,6 +271,98 @@ export class IdentityResolverService {
   }
 
   /**
+   * Verificación silenciosa: comprueba en WhatsApp (onWhatsApp / lidMapping / LidMappings)
+   * si el número proporcionado existe y si su LID coincide con el lidNumber del remitente.
+   */
+  public static async verifyPhoneBelongsToLid(
+    rawNumber: string,
+    lidNumber: string,
+    companyId: number,
+    wbot?: any
+  ): Promise<{
+    accepted: boolean;
+    normalized: string;
+    confirmedMatch: boolean | null;
+    reason?: "NOT_ON_WHATSAPP" | "LID_MISMATCH";
+  }> {
+    const cleanLid = String(lidNumber || "").replace(/@.*$/, "").replace(/\D/g, "");
+    const normalized = await IdentityResolverService.verifyAndNormalizePhoneNumber(
+      rawNumber,
+      companyId,
+      wbot
+    );
+
+    if (!normalized || normalized.length < 8) {
+      return { accepted: false, normalized: normalized || rawNumber, confirmedMatch: false, reason: "NOT_ON_WHATSAPP" };
+    }
+
+    let confirmedMatch: boolean | null = null;
+
+    // 1. Verificar existencia y posible LID devuelto directamente por onWhatsApp
+    if (wbot?.onWhatsApp) {
+      try {
+        const [verified] = await wbot.onWhatsApp(`${normalized}@s.whatsapp.net`);
+        if (!verified || verified.exists === false) {
+          logger.warn(`🚫 [Verificación Silenciosa] Número ${normalized} no existe en WhatsApp (LID ${cleanLid})`);
+          return { accepted: false, normalized, confirmedMatch: false, reason: "NOT_ON_WHATSAPP" };
+        }
+        if (verified.lid) {
+          const verifiedLid = String(verified.lid).replace(/@.*$/, "").replace(/\D/g, "");
+          if (verifiedLid && cleanLid) {
+            if (verifiedLid !== cleanLid) {
+              logger.warn(`🚫 [Verificación Silenciosa] Mismatch onWhatsApp: número ${normalized} tiene LID ${verifiedLid}, remitente es ${cleanLid}`);
+              return { accepted: false, normalized, confirmedMatch: false, reason: "LID_MISMATCH" };
+            }
+            confirmedMatch = true;
+            logger.info(`✅ [Verificación Silenciosa] Match confirmado por onWhatsApp: ${normalized} === LID ${cleanLid}`);
+          }
+        }
+      } catch (e) {
+        logger.warn(`Error en verificación silenciosa onWhatsApp para ${normalized}:`, e);
+      }
+    }
+
+    // 2. Verificar en signalRepository.lidMapping (Baileys v6/v7)
+    if (confirmedMatch === null && wbot?.signalRepository?.lidMapping?.getLIDForPN) {
+      try {
+        const mappedLidRaw = await wbot.signalRepository.lidMapping.getLIDForPN(`${normalized}@s.whatsapp.net`);
+        if (mappedLidRaw) {
+          const mappedLid = String(mappedLidRaw).replace(/@.*$/, "").replace(/\D/g, "");
+          if (mappedLid && cleanLid) {
+            if (mappedLid !== cleanLid) {
+              logger.warn(`🚫 [Verificación Silenciosa] Mismatch signalRepository: número ${normalized} tiene LID ${mappedLid}, remitente es ${cleanLid}`);
+              return { accepted: false, normalized, confirmedMatch: false, reason: "LID_MISMATCH" };
+            }
+            confirmedMatch = true;
+            logger.info(`✅ [Verificación Silenciosa] Match confirmado por signalRepository: ${normalized} === LID ${cleanLid}`);
+          }
+        }
+      } catch (e) {}
+    }
+
+    // 3. Verificar en tabla LidMappings local si ese número ya pertenece a otro LID
+    if (confirmedMatch === null && cleanLid) {
+      try {
+        const existingMapping = await LidMapping.findOne({
+          where: { companyId, phoneNumber: normalized }
+        });
+        if (existingMapping?.lid) {
+          const dbLid = String(existingMapping.lid).replace(/@.*$/, "").replace(/\D/g, "");
+          if (dbLid && dbLid !== cleanLid) {
+            logger.warn(`🚫 [Verificación Silenciosa] Mismatch LidMappings BD: número ${normalized} ya pertenece a LID ${dbLid}, remitente es ${cleanLid}`);
+            return { accepted: false, normalized, confirmedMatch: false, reason: "LID_MISMATCH" };
+          }
+          if (dbLid === cleanLid) {
+            confirmedMatch = true;
+          }
+        }
+      } catch (e) {}
+    }
+
+    return { accepted: true, normalized, confirmedMatch };
+  }
+
+  /**
    * Ejecuta la auto-fusión transparente de un contacto/ticket provisional que se creó con LID
    * cuando por fin se descubre su número telefónico real.
    */
