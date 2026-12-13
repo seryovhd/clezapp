@@ -167,36 +167,43 @@ const CustomLink = ({ children, ...props }) => {
 	);
 };
 
-const formatWhatsAppToMarkdown = (text) => {
-	if (typeof text !== "string" || !text) return text;
-
-	const applyRule = (line, delim, wrapper, tokens) => {
+const formatWhatsAppLine = (line, sharedTokens) => {
+	const isRoot = !sharedTokens;
+	const tokens = sharedTokens || [];
+	const applyRule = (str, delim, wrapper) => {
 		const escDelim = delim === "*" ? "\\*" : delim;
 		const strictRe = new RegExp(
 			`(^|[^A-Za-z0-9ÁÉÍÓÚáéíóúÑñÜü_])${escDelim}(?!\\s)([^${escDelim}\\n]*?\\S)${escDelim}(?![A-Za-z0-9ÁÉÍÓÚáéíóúÑñÜü_])`,
 			"g"
 		);
-		return line.replace(strictRe, (_, prefix, inner) => {
+		return str.replace(strictRe, (_, prefix, inner) => {
 			const idx = tokens.length;
-			const safeInner = inner.replace(/([*_~])/g, "\\$1");
-			tokens.push(`${wrapper}${safeInner}${wrapper}`);
+			tokens.push("");
+			// Formatear de forma recursiva compartiendo tokens (ej. *_texto_* o _a *b* c_)
+			const formattedInner = formatWhatsAppLine(inner, tokens);
+			tokens[idx] = `${wrapper}${formattedInner}${wrapper}`;
 			return `${prefix}@@WA${idx}@@`;
 		});
 	};
 
-	return text
-		.split("\n")
-		.map((line) => {
-			const tokens = [];
-			let processed = line;
-			processed = applyRule(processed, "*", "**", tokens);
-			processed = applyRule(processed, "_", "_", tokens);
-			processed = applyRule(processed, "~", "~~", tokens);
-			// Escapar cualquier *, _ o ~ suelto (ej. contraseñas como SYCompany*9533 o correos con _)
-			processed = processed.replace(/([*_~])/g, "\\$1");
-			return processed.replace(/@@WA(\d+)@@/g, (_, idx) => tokens[Number(idx)]);
-		})
-		.join("\n");
+	let processed = line;
+	processed = applyRule(processed, "*", "**");
+	processed = applyRule(processed, "_", "_");
+	processed = applyRule(processed, "~", "~~");
+	// Escapar cualquier *, _ o ~ suelto (ej. contraseñas como SYCompany*9533 o correos con _)
+	processed = processed.replace(/([*_~])/g, "\\$1");
+
+	if (isRoot) {
+		while (/@@WA(\d+)@@/.test(processed)) {
+			processed = processed.replace(/@@WA(\d+)@@/g, (_, idx) => tokens[Number(idx)]);
+		}
+	}
+	return processed;
+};
+
+const formatWhatsAppToMarkdown = (text) => {
+	if (typeof text !== "string" || !text) return text;
+	return text.split("\n").map((line) => formatWhatsAppLine(line)).join("\n");
 };
 
 const MarkdownWrapper = ({ children, message }) => {

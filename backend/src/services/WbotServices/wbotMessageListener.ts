@@ -4217,7 +4217,21 @@ const wbotMessageListener = async (
           }
         }
 
-        const modifiedMessages = messageUpsert.messages.map(msg => {
+        const modifiedMessages = messageUpsert.messages.map(rawMsg => {
+          const rawAny = rawMsg as any;
+          // Desenvolver mensajes enviados desde WhatsApp Web / otros dispositivos vinculados (deviceSentMessage)
+          const msg = rawAny?.message?.deviceSentMessage?.message
+            ? {
+                ...rawMsg,
+                key: {
+                  ...rawMsg.key,
+                  fromMe: true,
+                  remoteJid: rawMsg.key?.remoteJid || rawAny.message.deviceSentMessage.destinationJid
+                },
+                message: rawAny.message.deviceSentMessage.message
+              }
+            : rawMsg;
+
           const messageWithAny = msg as any;
 
           if (msg.key.remoteJid?.endsWith('@lid') && messageWithAny.key?.remoteJidAlt) {
