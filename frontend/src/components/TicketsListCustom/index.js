@@ -62,7 +62,8 @@ const TicketsListCustom = (props) => {
     searchParam,
     tags,
     users,
-    dateRange
+    dateRange,
+    withUnreadMessages = false
   } = props;
 
   const classes = useStyles();
@@ -81,6 +82,8 @@ const TicketsListCustom = (props) => {
   usersRef.current = users;
   const dateRangeRef = useRef(dateRange);
   dateRangeRef.current = dateRange;
+  const withUnreadRef = useRef(withUnreadMessages);
+  withUnreadRef.current = withUnreadMessages;
 
   // CARGA DE TICKETS (Permite modo silencioso para evitar parpadeos / flash)
   const loadTickets = async (page = 1, shouldReset = true, isSilent = false) => {
@@ -116,6 +119,10 @@ const TicketsListCustom = (props) => {
         params.updatedAt = dateRangeRef.current.until;
       }
 
+      if (withUnreadRef.current) {
+        params.withUnreadMessages = "true";
+      }
+
       const { data } = await api.get("/tickets", { params });
 
       if (shouldReset) {
@@ -148,7 +155,7 @@ const TicketsListCustom = (props) => {
     setPageNumber(1);
     loadTickets(1, true, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, queueIdsKey, showAll, searchParam, tagsKey, usersKey, dateRange]);
+  }, [status, queueIdsKey, showAll, searchParam, tagsKey, usersKey, dateRange, withUnreadMessages]);
 
   // CARGA MÁS TICKETS CUANDO CAMBIA pageNumber
   useEffect(() => {

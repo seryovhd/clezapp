@@ -9,7 +9,8 @@ import {
   Visibility as VisibilityIcon,
   VisibilityOff as VisibilityOffIcon,
   Search as SearchIcon,
-  Phone as PhoneIcon
+  Phone as PhoneIcon,
+  KeyboardArrowDown as KeyboardArrowDownIcon
 } from "@material-ui/icons";
 import {
   makeStyles,
@@ -25,6 +26,8 @@ import {
   useTheme,
   TextField,
   InputAdornment,
+  Menu,
+  MenuItem,
 } from "@material-ui/core";
 
 import toastError from '../../errors/toastError';
@@ -127,6 +130,67 @@ const useStyles = makeStyles((theme) => ({
     backgroundColor: "#d32f2f",
     color: "#ffffff",
   },
+  quickFilterBar: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    padding: "6px 8px",
+    borderBottom: theme.palette.type === "dark" ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.08)",
+    backgroundColor: theme.palette.background.paper,
+    flexShrink: 0,
+    minWidth: 0,
+  },
+  quickFilterScroll: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    flex: 1,
+    minWidth: 0,
+    overflowX: "auto",
+    scrollbarWidth: "none",
+    msOverflowStyle: "none",
+    "&::-webkit-scrollbar": {
+      display: "none",
+    },
+  },
+  quickFilterChip: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 5,
+    padding: "4px 10px",
+    borderRadius: 16,
+    fontSize: "0.75rem",
+    fontWeight: 600,
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+    flexShrink: 0,
+    border: theme.palette.type === "dark" ? "1px solid rgba(255,255,255,0.14)" : "1px solid rgba(0,0,0,0.14)",
+    backgroundColor: theme.palette.type === "dark" ? "rgba(255,255,255,0.04)" : "#f3f4f6",
+    color: theme.palette.type === "dark" ? "#cbd5e1" : "#374151",
+    transition: "all 0.15s ease",
+    userSelect: "none",
+    "&:hover": {
+      backgroundColor: theme.palette.type === "dark" ? "rgba(255,255,255,0.1)" : "#e5e7eb",
+    },
+  },
+  quickFilterChipActive: {
+    backgroundColor: theme.palette.type === "dark" ? "rgba(0, 168, 132, 0.22)" : "#d9fdd3",
+    borderColor: "#00a884",
+    color: theme.palette.type === "dark" ? "#25d366" : "#008069",
+    "&:hover": {
+      backgroundColor: theme.palette.type === "dark" ? "rgba(0, 168, 132, 0.3)" : "#c8f7c0",
+    },
+  },
+  quickFilterMoreBtn: {
+    width: 26,
+    height: 26,
+    flexShrink: 0,
+    borderRadius: "50%",
+    border: theme.palette.type === "dark" ? "1px solid rgba(255,255,255,0.14)" : "1px solid rgba(0,0,0,0.14)",
+    backgroundColor: theme.palette.type === "dark" ? "rgba(255,255,255,0.04)" : "#f3f4f6",
+    color: theme.palette.text.secondary,
+    padding: 0,
+  },
 }));
 
 const TicketsManagerTabs = () => {
@@ -148,6 +212,11 @@ const TicketsManagerTabs = () => {
   const [selectedQueueIds, setSelectedQueueIds] = useState(userQueueIds || []);
   const [selectedTags, setSelectedTags] = useState([]);
   const [selectedUsers, setSelectedUsers] = useState([]);
+  const [availableTags, setAvailableTags] = useState([]);
+  const [quickFilter, setQuickFilter] = useState("all"); // "all" | "unread" | tagId (number)
+  const [tagMenuAnchor, setTagMenuAnchor] = useState(null);
+  const [closedQuickFilter, setClosedQuickFilter] = useState("all"); // "all" | tagId (number)
+  const [closedTagMenuAnchor, setClosedTagMenuAnchor] = useState(null);
 
   const [closedBox, setClosedBox] = useState(false);
   const [groupBox, setGroupBox] = useState(false);
@@ -191,6 +260,12 @@ const TicketsManagerTabs = () => {
         if (hideTags) {
           localStorage.setItem("hideTicketTags", hideTags.value);
         }
+        try {
+          const tagsRes = await api.get('/tags/list');
+          if (Array.isArray(tagsRes.data)) {
+            setAvailableTags(tagsRes.data);
+          }
+        } catch (eTags) {}
         window.dispatchEvent(new Event("settings-update"));
       } catch (err) {
         toastError(err);
@@ -267,6 +342,140 @@ const TicketsManagerTabs = () => {
       history.push(`/tickets/${ticket.uuid}`);
     }
   };
+
+  const renderQuickFilterBar = ({
+    filterValue,
+    setFilterValue,
+    anchorEl,
+    setAnchorEl,
+    showUnread = true,
+  }) => (
+    <div className={classes.quickFilterBar}>
+      <div className={classes.quickFilterScroll}>
+        <div
+          role="button"
+          tabIndex={0}
+          className={`${classes.quickFilterChip} ${filterValue === "all" ? classes.quickFilterChipActive : ""}`}
+          onClick={() => setFilterValue("all")}
+        >
+          Todos
+        </div>
+        {showUnread && (
+          <div
+            role="button"
+            tabIndex={0}
+            className={`${classes.quickFilterChip} ${filterValue === "unread" ? classes.quickFilterChipActive : ""}`}
+            onClick={() => setFilterValue((prev) => (prev === "unread" ? "all" : "unread"))}
+          >
+            No leídos
+          </div>
+        )}
+        {availableTags.map((tag) => {
+          const isActive = filterValue === tag.id;
+          return (
+            <div
+              key={tag.id}
+              role="button"
+              tabIndex={0}
+              className={`${classes.quickFilterChip} ${isActive ? classes.quickFilterChipActive : ""}`}
+              onClick={() => setFilterValue((prev) => (prev === tag.id ? "all" : tag.id))}
+              title={tag.name}
+              style={{ maxWidth: 145 }}
+            >
+              <span
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: "50%",
+                  backgroundColor: tag.color || "#64748b",
+                  flexShrink: 0,
+                }}
+              />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                {tag.name}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      {availableTags.length > 0 && (
+        <>
+          <Tooltip title="Todas las etiquetas">
+            <IconButton
+              size="small"
+              className={classes.quickFilterMoreBtn}
+              onClick={(e) => setAnchorEl(e.currentTarget)}
+              aria-label="Más etiquetas"
+            >
+              <KeyboardArrowDownIcon style={{ fontSize: 18 }} />
+            </IconButton>
+          </Tooltip>
+          <Menu
+            anchorEl={anchorEl}
+            open={Boolean(anchorEl)}
+            onClose={() => setAnchorEl(null)}
+            getContentAnchorEl={null}
+            anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+            transformOrigin={{ vertical: "top", horizontal: "right" }}
+          >
+            <MenuItem
+              selected={filterValue === "all"}
+              onClick={() => {
+                setFilterValue("all");
+                setAnchorEl(null);
+              }}
+            >
+              Todos
+            </MenuItem>
+            {showUnread && (
+              <MenuItem
+                selected={filterValue === "unread"}
+                onClick={() => {
+                  setFilterValue("unread");
+                  setAnchorEl(null);
+                }}
+              >
+                No leídos
+              </MenuItem>
+            )}
+            {availableTags.map((tag) => (
+              <MenuItem
+                key={`menu-tag-${tag.id}`}
+                selected={filterValue === tag.id}
+                onClick={() => {
+                  setFilterValue((prev) => (prev === tag.id ? "all" : tag.id));
+                  setAnchorEl(null);
+                }}
+              >
+                <span
+                  style={{
+                    width: 10,
+                    height: 10,
+                    borderRadius: "50%",
+                    backgroundColor: tag.color || "#64748b",
+                    marginRight: 8,
+                    flexShrink: 0,
+                  }}
+                />
+                <span>{tag.name}</span>
+              </MenuItem>
+            ))}
+            <MenuItem
+              divider
+              onClick={() => {
+                setAnchorEl(null);
+                history.push("/tags");
+              }}
+              style={{ borderTop: "1px solid rgba(128,128,128,0.2)", marginTop: 4 }}
+            >
+              <AddIcon fontSize="small" style={{ marginRight: 6 }} />
+              Administrar etiquetas
+            </MenuItem>
+          </Menu>
+        </>
+      )}
+    </div>
+  );
 
   const handleSelectedTags = (selecteds) => {
     const tags = selecteds.map((t) => t.id);
@@ -396,11 +605,20 @@ const TicketsManagerTabs = () => {
             value={'pending'}
           />
         </Tabs>
+        {renderQuickFilterBar({
+          filterValue: quickFilter,
+          setFilterValue: setQuickFilter,
+          anchorEl: tagMenuAnchor,
+          setAnchorEl: setTagMenuAnchor,
+          showUnread: true,
+        })}
         <Paper className={classes.ticketsWrapper}>
           <TicketsList
             status='open'
             showAll={getShowAllValue()}
             selectedQueueIds={selectedQueueIds}
+            tags={typeof quickFilter === "number" ? [quickFilter] : undefined}
+            withUnreadMessages={quickFilter === "unread"}
             updateCount={setOpenCount}
             style={applyPanelStyle('open')}
           />
@@ -408,6 +626,8 @@ const TicketsManagerTabs = () => {
             status='pending'
             showAll={getShowAllValue()}
             selectedQueueIds={selectedQueueIds}
+            tags={typeof quickFilter === "number" ? [quickFilter] : undefined}
+            withUnreadMessages={quickFilter === "unread"}
             updateCount={setPendingCount}
             style={applyPanelStyle('pending')}
           />
@@ -434,10 +654,18 @@ const TicketsManagerTabs = () => {
       {/* Tab: Closed */}
       {closedBox && (
         <TabPanel value={tab} name='closed' className={classes.ticketsWrapper}>
+          {renderQuickFilterBar({
+            filterValue: closedQuickFilter,
+            setFilterValue: setClosedQuickFilter,
+            anchorEl: closedTagMenuAnchor,
+            setAnchorEl: setClosedTagMenuAnchor,
+            showUnread: false,
+          })}
           <TicketsList
             status='closed'
             showAll={true}
             selectedQueueIds={selectedQueueIds}
+            tags={typeof closedQuickFilter === "number" ? [closedQuickFilter] : undefined}
           />
         </TabPanel>
       )}

@@ -421,10 +421,10 @@ const useStyles = makeStyles((theme) => ({
     color: theme.palette.type === 'dark' ? '#000' : '#373a3c',
     fontWeight: "bold",
     height: "100%",
-    textTransform: "uppercase",
-    padding: "6px 20px",
+    padding: "4px 6px",
+    minWidth: 34,
+    width: 34,
     borderRadius: "0px 8px 8px 0px",
-    fontSize: "0.75rem",
     boxShadow: "0px 3px 6px rgba(0,0,0,0.2)",
     display: "flex",
     alignItems: "center",
@@ -434,9 +434,9 @@ const useStyles = makeStyles((theme) => ({
       color: "#fff",
     },
     [theme.breakpoints.down("xs")]: {
-      padding: "6px 10px",
-      minWidth: 0,
-      fontSize: "0.68rem",
+      padding: "4px",
+      minWidth: 30,
+      width: 30,
     },
   }
 }));
@@ -1008,15 +1008,17 @@ const TicketListItemCustom = ({ ticket }) => {
               </Button>
             )}
             {ticket.status === "open" && !ticket.isGroup && (
-              <Button
-                variant="contained"
-                size="small"
-                onClick={() => handleCloseTicket(ticket.id)}
-                className={classes.botonCerrarEstiloImagen}
-                fullWidth
-              >
-                <span style={{ fontSize: "0.75rem", fontWeight: "bold" }}>Cerrar</span>
-              </Button>
+              <Tooltip title="Cerrar ticket">
+                <Button
+                  variant="contained"
+                  size="small"
+                  onClick={() => handleCloseTicket(ticket.id)}
+                  className={classes.botonCerrarEstiloImagen}
+                  aria-label="Cerrar ticket"
+                >
+                  <CloseIcon style={{ fontSize: 18 }} />
+                </Button>
+              </Tooltip>
             )}
             {/* Otros botones si necesitas */}
           </Box>
