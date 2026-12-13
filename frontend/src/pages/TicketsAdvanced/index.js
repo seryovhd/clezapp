@@ -47,6 +47,10 @@ const TicketAdvanced = (props) => {
     const theme = useTheme(); // Usando o hook useTheme
     const { ticketId } = useParams();
     const [option, setOption] = useState(0);
+    const [isHeaderExpanded, setIsHeaderExpanded] = useState(() => {
+        const saved = localStorage.getItem("ticketHeaderExpanded");
+        return saved !== null ? saved === "true" : true;
+    });
     const { currentTicket, setCurrentTicket } = useContext(TicketsContext);
 
     useEffect(() => {
@@ -91,7 +95,15 @@ const TicketAdvanced = (props) => {
 
     const renderMessageContext = () => {
         if (ticketId) {
-            return <Ticket />;
+            return (
+                <Ticket
+                    onBack={() => {
+                        setCurrentTicket({ id: null, code: null });
+                        setOption(1);
+                    }}
+                    onHeaderExpandedChange={setIsHeaderExpanded}
+                />
+            );
         }
         return renderPlaceholder();
     };
@@ -100,21 +112,26 @@ const TicketAdvanced = (props) => {
         return <TicketsManagerTabs />;
     };
 
+    const showTopNav = !(option === 0 && ticketId) && isHeaderExpanded;
+
     return (
-        <TicketAdvancedLayout>
-            <Box className={classes.header}>
-                <BottomNavigation
-                    value={option}
-                    onChange={(event, newValue) => {
-                        setOption(newValue);
-                    }}
-                    showLabels
-                    className={classes.root}
-                >
-                    <BottomNavigationAction label="Ticket" icon={<ChatIcon />} />
-                    <BottomNavigationAction label="Atendimentos" icon={<QuestionAnswerIcon />} />
-                </BottomNavigation>
-            </Box>
+        <TicketAdvancedLayout style={{ gridTemplateRows: showTopNav ? "42px 1fr" : "1fr" }}>
+            {showTopNav && (
+                <Box className={classes.header}>
+                    <BottomNavigation
+                        value={option}
+                        onChange={(event, newValue) => {
+                            setOption(newValue);
+                        }}
+                        showLabels={false}
+                        className={classes.root}
+                        style={{ height: 42 }}
+                    >
+                        <BottomNavigationAction title="Ticket" aria-label="Ticket" icon={<ChatIcon />} />
+                        <BottomNavigationAction title="Chats" aria-label="Chats" icon={<QuestionAnswerIcon />} />
+                    </BottomNavigation>
+                </Box>
+            )}
             <Box className={option === 0 ? classes.content : classes.contentTabs}>
                 { option === 0 ? renderMessageContext() : renderTicketsManagerTabs() }
             </Box>

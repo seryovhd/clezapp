@@ -5,7 +5,7 @@ import data from "@emoji-mart/data";
 import MicRecorder from "mic-recorder-to-mp3";
 import clsx from "clsx";
 import { isNil } from "lodash";
-import { Reply, ChevronLeft, ChevronRight, Message, TrendingUp, Edit as EditIcon, AttachFile as AttachFileIcon } from "@material-ui/icons";
+import { Reply, ChevronLeft, ChevronRight, Message, TrendingUp, Edit as EditIcon, AttachFile as AttachFileIcon, ExpandLess as ExpandLessIcon, ExpandMore as ExpandMoreIcon } from "@material-ui/icons";
 import { makeStyles, useTheme } from "@material-ui/core/styles";
 import Paper from "@material-ui/core/Paper";
 import InputBase from "@material-ui/core/InputBase";
@@ -20,7 +20,7 @@ import ClearIcon from "@material-ui/icons/Clear";
 import MicIcon from "@material-ui/icons/Mic";
 import CheckCircleOutlineIcon from "@material-ui/icons/CheckCircleOutline";
 import HighlightOffIcon from "@material-ui/icons/HighlightOff";
-import { FormControlLabel, Switch, ClickAwayListener } from "@material-ui/core";
+import { Collapse, FormControlLabel, Switch, ClickAwayListener } from "@material-ui/core";
 import { isString, isEmpty, isObject, has } from "lodash";
 import AddIcon from "@material-ui/icons/Add";
 import ImageIcon from "@material-ui/icons/Image";
@@ -1179,6 +1179,18 @@ const MessageInputCustom = (props) => {
   const socketManager = useContext(SocketContext);
   const [quickMessagesMode, setQuickMessagesMode] = useState("both");
   const [selectedQuickIndex, setSelectedQuickIndex] = useState(0);
+  const [isToolbarExpanded, setIsToolbarExpanded] = useState(() => {
+    const saved = localStorage.getItem("ticketToolbarExpanded");
+    return saved !== null ? saved === "true" : true;
+  });
+
+  const handleToggleToolbar = () => {
+    setIsToolbarExpanded((prev) => {
+      const next = !prev;
+      localStorage.setItem("ticketToolbarExpanded", String(next));
+      return next;
+    });
+  };
 
   useEffect(() => {
     async function fetchSettings() {
@@ -1738,52 +1750,68 @@ const MessageInputCustom = (props) => {
           />
         )}
 
-        <div className={classes.toolbarRow}>
-          <EmojiOptions
-            disabled={disableOption()}
-            handleAddEmoji={handleAddEmoji}
-            showEmoji={showEmoji}
-            setShowEmoji={setShowEmoji}
-          />
+        <Collapse in={isToolbarExpanded} timeout={200}>
+          <div className={classes.toolbarRow}>
+            <EmojiOptions
+              disabled={disableOption()}
+              handleAddEmoji={handleAddEmoji}
+              showEmoji={showEmoji}
+              setShowEmoji={setShowEmoji}
+            />
 
-          <FileInput
-            disableOption={disableOption}
-            handleChangeMedias={handleChangeMedias}
-            setMedias={setMedias}
-            setInputMessage={updateInputMessage}
-          />
+            <FileInput
+              disableOption={disableOption}
+              handleChangeMedias={handleChangeMedias}
+              setMedias={setMedias}
+              setInputMessage={updateInputMessage}
+            />
 
-          <FormControlLabel
-            label="Firma"
-            labelPlacement="end"
-            className={classes.switchLabel}
-            control={
-              <Switch
-                size="small"
-                checked={signMessage}
-                onChange={(e) => setSignMessage(e.target.checked)}
-                color="primary"
-              />
-            }
-          />
+            <FormControlLabel
+              label="Firma"
+              labelPlacement="end"
+              className={classes.switchLabel}
+              control={
+                <Switch
+                  size="small"
+                  checked={signMessage}
+                  onChange={(e) => setSignMessage(e.target.checked)}
+                  color="primary"
+                />
+              }
+            />
 
-          <FormControlLabel
-            label="Privado"
-            labelPlacement="end"
-            className={classes.switchLabel}
-            style={{ color: sendPrivate ? "#ff9800" : "gray" }}
-            control={
-              <Switch
-                size="small"
-                checked={sendPrivate}
-                onChange={(e) => setSendPrivate(e.target.checked)}
-                color="secondary"
-              />
-            }
-          />
-        </div>
+            <FormControlLabel
+              label="Privado"
+              labelPlacement="end"
+              className={classes.switchLabel}
+              style={{ color: sendPrivate ? "#ff9800" : "gray" }}
+              control={
+                <Switch
+                  size="small"
+                  checked={sendPrivate}
+                  onChange={(e) => setSendPrivate(e.target.checked)}
+                  color="secondary"
+                />
+              }
+            />
+          </div>
+        </Collapse>
 
         <div className={classes.inputRow}>
+          <Tooltip title={isToolbarExpanded ? "Ocultar opciones" : "Mostrar opciones"} placement="top">
+            <IconButton
+              size="small"
+              onClick={handleToggleToolbar}
+              aria-label={isToolbarExpanded ? "Ocultar opciones" : "Mostrar opciones"}
+              style={{ padding: 4, marginRight: 4, color: "gray", flexShrink: 0 }}
+            >
+              {isToolbarExpanded ? (
+                <ExpandMoreIcon style={{ fontSize: 20 }} />
+              ) : (
+                <ExpandLessIcon style={{ fontSize: 20 }} />
+              )}
+            </IconButton>
+          </Tooltip>
           <CustomInput
             loading={loading}
             isTicketReady={isTicketReady}

@@ -10,10 +10,13 @@ import {
   Typography,
   Box,
   useTheme,
+  useMediaQuery,
   Collapse,
   Tooltip,
   Avatar,
+  IconButton,
 } from "@material-ui/core";
+import ArrowBackIcon from "@material-ui/icons/ArrowBack";
 import WarningIcon from "@material-ui/icons/Warning";
 import ExpandLessIcon from "@material-ui/icons/ExpandLess";
 import ExpandMoreIcon from "@material-ui/icons/ExpandMore";
@@ -246,11 +249,12 @@ const setCachedTicketData = (id, data, secondaryId = null) => {
   }
 };
 
-const Ticket = () => {
+const Ticket = ({ onBack, onHeaderExpandedChange } = {}) => {
   const { ticketId } = useParams();
   const history = useHistory();
   const classes = useStyles();
   const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("xs"));
   const isDark = (theme.palette?.type || theme.mode) === 'dark';
 
   const { user } = useContext(AuthContext);
@@ -270,9 +274,18 @@ const Ticket = () => {
     setIsHeaderExpanded((prev) => {
       const next = !prev;
       localStorage.setItem("ticketHeaderExpanded", String(next));
+      if (onHeaderExpandedChange) {
+        onHeaderExpandedChange(next);
+      }
       return next;
     });
   };
+
+  useEffect(() => {
+    if (onHeaderExpandedChange) {
+      onHeaderExpandedChange(isHeaderExpanded);
+    }
+  }, [isHeaderExpanded, onHeaderExpandedChange]);
 
   const socketManager = useContext(SocketContext);
   const isAssignedToOtherUser = (ticket?.userId && ticket?.userId !== user?.id && user?.profile !== "admin") || ticket?.status === "pending";
@@ -462,6 +475,7 @@ const Ticket = () => {
           contact={contact}
           ticket={ticket}
           onClick={handleDrawerOpen}
+          onBack={onBack}
         />
       );
     }
@@ -550,6 +564,19 @@ const Ticket = () => {
                 onClick={handleDrawerOpen}
                 title="Ver información del contacto"
               >
+                {isMobile && onBack && (
+                  <IconButton
+                    size="small"
+                    aria-label="Volver a chats"
+                    style={{ padding: 4, marginRight: 4 }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onBack();
+                    }}
+                  >
+                    <ArrowBackIcon style={{ fontSize: 18 }} />
+                  </IconButton>
+                )}
                 <Avatar
                   src={currentContact?.profilePicUrl}
                   style={{
