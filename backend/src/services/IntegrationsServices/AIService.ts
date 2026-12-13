@@ -816,6 +816,12 @@ export const runAIAgent = async ({
     }
     aiReply = aiReply.replace(/\[NOTA_INTERNA:\s*[^\]]+\]/gi, "").trim();
 
+    // Convertir formato Markdown (**negrita**, ### títulos) a formato nativo de WhatsApp (*negrita*)
+    aiReply = aiReply
+      .replace(/\*\*([^*\n]+?)\*\*/g, "*$1*")
+      .replace(/^#{1,6}\s+/gm, "")
+      .trim();
+
     // 5. Enviar respuesta al cliente (texto o voz TTS si está configurado)
     if (aiReply) {
       if (!aiConfig.voice || aiConfig.voice === "texto") {
