@@ -232,22 +232,10 @@ const ListTicketsService = async ({
   }
 
   if (withUnreadMessages === "true") {
-    const userQueueIds = user.queues.map(queue => queue.id);
-
-    // ✅ APLICAR LA MISMA LÓGICA PARA withUnreadMessages
-    if (!isAdmin && !userHasAllTickets && showAll !== "true") {
-      whereCondition = {
-        userId: userId,
-        queueId: { [Op.in]: userQueueIds },
-        unreadMessages: { [Op.gt]: 0 }
-      };
-    } else {
-      whereCondition = {
-        [Op.or]: [{ userId }, { status: "pending" }],
-        queueId: { [Op.or]: [userQueueIds, null] },
-        unreadMessages: { [Op.gt]: 0 }
-      };
-    }
+    whereCondition = {
+      ...whereCondition,
+      unreadMessages: { [Op.gt]: 0 }
+    };
   }
 
   if (Array.isArray(tags) && tags.length > 0) {
