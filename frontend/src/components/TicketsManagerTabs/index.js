@@ -213,7 +213,8 @@ const TicketsManagerTabs = () => {
   const [selectedTags, setSelectedTags] = useState([]);
   const [selectedUsers, setSelectedUsers] = useState([]);
   const [availableTags, setAvailableTags] = useState([]);
-  const [quickFilter, setQuickFilter] = useState("all"); // "all" | "unread" | tagId (number)
+  const [openQuickFilter, setOpenQuickFilter] = useState("all"); // "all" | "unread" | tagId (number)
+  const [pendingQuickFilter, setPendingQuickFilter] = useState("all"); // "all" | "unread" | tagId (number)
   const [tagMenuAnchor, setTagMenuAnchor] = useState(null);
   const [closedQuickFilter, setClosedQuickFilter] = useState("all"); // "all" | tagId (number)
   const [closedTagMenuAnchor, setClosedTagMenuAnchor] = useState(null);
@@ -614,8 +615,8 @@ const TicketsManagerTabs = () => {
           />
         </Tabs>
         {renderQuickFilterBar({
-          filterValue: quickFilter,
-          setFilterValue: setQuickFilter,
+          filterValue: tabOpen === 'open' ? openQuickFilter : pendingQuickFilter,
+          setFilterValue: tabOpen === 'open' ? setOpenQuickFilter : setPendingQuickFilter,
           anchorEl: tagMenuAnchor,
           setAnchorEl: setTagMenuAnchor,
           showUnread: true,
@@ -625,8 +626,8 @@ const TicketsManagerTabs = () => {
             status='open'
             showAll={getShowAllValue()}
             selectedQueueIds={selectedQueueIds}
-            tags={typeof quickFilter === "number" ? [quickFilter] : undefined}
-            withUnreadMessages={quickFilter === "unread"}
+            tags={typeof openQuickFilter === "number" ? [openQuickFilter] : undefined}
+            withUnreadMessages={openQuickFilter === "unread"}
             updateCount={setOpenCount}
             style={applyPanelStyle('open')}
           />
@@ -634,8 +635,8 @@ const TicketsManagerTabs = () => {
             status='pending'
             showAll={getShowAllValue()}
             selectedQueueIds={selectedQueueIds}
-            tags={typeof quickFilter === "number" ? [quickFilter] : undefined}
-            withUnreadMessages={quickFilter === "unread"}
+            tags={typeof pendingQuickFilter === "number" ? [pendingQuickFilter] : undefined}
+            withUnreadMessages={pendingQuickFilter === "unread"}
             updateCount={setPendingCount}
             style={applyPanelStyle('pending')}
           />
