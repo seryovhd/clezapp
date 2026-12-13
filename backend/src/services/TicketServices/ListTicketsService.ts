@@ -148,7 +148,7 @@ const ListTicketsService = async ({
   ];
 
   if (showAll === "true") {
-    if (queueIds && queueIds.length > 0) {
+    if (!isAdmin && queueIds && queueIds.length > 0) {
       whereCondition = {
         queueId: {
           [Op.or]: [

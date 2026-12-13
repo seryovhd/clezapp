@@ -625,7 +625,7 @@ const TicketsManagerTabs = () => {
           <TicketsList
             status='open'
             showAll={getShowAllValue()}
-            selectedQueueIds={selectedQueueIds}
+            selectedQueueIds={user?.profile?.toUpperCase() === 'ADMIN' && getShowAllValue() ? [] : selectedQueueIds}
             tags={typeof openQuickFilter === "number" ? [openQuickFilter] : undefined}
             withUnreadMessages={openQuickFilter === "unread"}
             updateCount={setOpenCount}
@@ -634,7 +634,7 @@ const TicketsManagerTabs = () => {
           <TicketsList
             status='pending'
             showAll={getShowAllValue()}
-            selectedQueueIds={selectedQueueIds}
+            selectedQueueIds={user?.profile?.toUpperCase() === 'ADMIN' && getShowAllValue() ? [] : selectedQueueIds}
             tags={typeof pendingQuickFilter === "number" ? [pendingQuickFilter] : undefined}
             withUnreadMessages={pendingQuickFilter === "unread"}
             updateCount={setPendingCount}
