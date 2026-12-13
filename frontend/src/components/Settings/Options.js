@@ -135,6 +135,8 @@ export default function Options(props) {
     const [loadingHideAgentTag, setLoadingHideAgentTag] = useState(false);
     const [hideTicketTags, setHideTicketTags] = useState("disabled");
     const [loadingHideTicketTags, setLoadingHideTicketTags] = useState(false);
+    const [ticketTagsMode, setTicketTagsMode] = useState("classic");
+    const [loadingTicketTagsMode, setLoadingTicketTagsMode] = useState(false);
 
     const [ipixcType, setIpIxcType] = useState("");
     const [loadingIpIxcType, setLoadingIpIxcType] = useState(false);
@@ -245,6 +247,11 @@ export default function Options(props) {
             const hideTicketTagsSetting = settings.find((s) => s.key === "hideTicketTags");
             if (hideTicketTagsSetting) {
                 setHideTicketTags(hideTicketTagsSetting.value);
+            }
+            const ticketTagsModeSetting = settings.find((s) => s.key === "ticketTagsMode");
+            if (ticketTagsModeSetting) {
+                setTicketTagsMode(ticketTagsModeSetting.value);
+                localStorage.setItem("ticketTagsMode", ticketTagsModeSetting.value);
             }
             {
                 /*Whaticket SaaS SAUDAÇÃO*/
@@ -491,6 +498,19 @@ export default function Options(props) {
         window.dispatchEvent(new Event("settings-update"));
         toast.success("Operación actualizada con éxito.");
         setLoadingHideTicketTags(false);
+    }
+
+    async function handleTicketTagsMode(value) {
+        setTicketTagsMode(value);
+        setLoadingTicketTagsMode(true);
+        await update({
+            key: "ticketTagsMode",
+            value,
+        });
+        localStorage.setItem("ticketTagsMode", value);
+        window.dispatchEvent(new Event("settings-update"));
+        toast.success("Operación actualizada con éxito.");
+        setLoadingTicketTagsMode(false);
     }
     async function handleSendGreetingMessageOneQueues(value) {
         setSendGreetingMessageOneQueues(value);
@@ -996,6 +1016,26 @@ export default function Options(props) {
                             <MenuItem value="enabled">Ocultar</MenuItem>
                         </Select>
                         <FormHelperText>{loadingHideTicketTags && "Actualizando..."}</FormHelperText>
+                    </FormControl>
+                </Grid>
+                {/* MODO DE SELECTOR DE ETIQUETAS EN TICKET */}
+                <Grid xs={12} sm={12} md={4} item>
+                    <FormControl className={classes.selectContainer}>
+                        <InputLabel id="ticketTagsMode-label">
+                            Selector de Etiquetas en Ticket
+                        </InputLabel>
+                        <Select
+                            labelId="ticketTagsMode-label"
+                            value={ticketTagsMode}
+                            onChange={async (e) => {
+                                handleTicketTagsMode(e.target.value);
+                            }}
+                        >
+                            <MenuItem value="classic">Versión actual (Barra inferior)</MenuItem>
+                            <MenuItem value="dropdown">Lista desplegable (Estilo WhatsApp)</MenuItem>
+                            <MenuItem value="both">Ambas a la vez</MenuItem>
+                        </Select>
+                        <FormHelperText>{loadingTicketTagsMode && "Actualizando..."}</FormHelperText>
                     </FormControl>
                 </Grid>
             </Grid>

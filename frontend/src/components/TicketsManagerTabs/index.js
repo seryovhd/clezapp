@@ -417,6 +417,12 @@ const TicketsManagerTabs = () => {
             getContentAnchorEl={null}
             anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
             transformOrigin={{ vertical: "top", horizontal: "right" }}
+            PaperProps={{
+              style: {
+                maxWidth: "calc(100vw - 24px)",
+                maxHeight: "65vh",
+              },
+            }}
           >
             <MenuItem
               selected={filterValue === "all"}
@@ -457,7 +463,9 @@ const TicketsManagerTabs = () => {
                     flexShrink: 0,
                   }}
                 />
-                <span>{tag.name}</span>
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 200 }}>
+                  {tag.name}
+                </span>
               </MenuItem>
             ))}
             <MenuItem

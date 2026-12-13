@@ -285,5 +285,5 @@ const TicketInfo = ({ contact, ticket, onClick, onBack }) => {
 	);
 };
 
-export default TicketInfo;
+export default React.memo(TicketInfo);
 

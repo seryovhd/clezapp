@@ -31,6 +31,7 @@ import { generateColor } from "../../helpers/colorGenerator";
 import ContactDrawer from "../ContactDrawer";
 import MessageInput from "../MessageInputCustom/";
 import TicketBotBanners from "../TicketBotBanners";
+import useTicketTagsMode from "../../hooks/useTicketTagsMode";
 import MessagesList, { getTicketMessagesCache } from "../MessagesList";
 import { TagsContainer } from "../TagsContainer";
 import TicketActionButtons from "../TicketActionButtonsCustom";
@@ -269,6 +270,8 @@ const Ticket = ({ onBack, onHeaderExpandedChange } = {}) => {
     const saved = localStorage.getItem("ticketHeaderExpanded");
     return saved !== null ? saved === "true" : true;
   });
+  const socketManager = useContext(SocketContext);
+  const ticketTagsMode = useTicketTagsMode();
 
   const handleToggleHeader = () => {
     setIsHeaderExpanded((prev) => {
@@ -287,7 +290,6 @@ const Ticket = ({ onBack, onHeaderExpandedChange } = {}) => {
     }
   }, [isHeaderExpanded, onHeaderExpandedChange]);
 
-  const socketManager = useContext(SocketContext);
   const isAssignedToOtherUser = (ticket?.userId && ticket?.userId !== user?.id && user?.profile !== "admin") || ticket?.status === "pending";
 
 
@@ -614,9 +616,11 @@ const Ticket = ({ onBack, onHeaderExpandedChange } = {}) => {
               {renderTicketInfo()}
               <TicketActionButtons ticket={ticket} />
             </TicketHeader>
-            <Paper style={{ boxShadow: "none", flexShrink: 0 }}>
-              <TagsContainer ticket={ticket} />
-            </Paper>
+            {(ticketTagsMode === "classic" || ticketTagsMode === "both") && (
+              <Paper style={{ boxShadow: "none", flexShrink: 0 }}>
+                <TagsContainer ticket={ticket} />
+              </Paper>
+            )}
           </Collapse>
 
           <div className={classes.slidingTabWrapper}>

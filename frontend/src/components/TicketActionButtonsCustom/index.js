@@ -37,6 +37,8 @@ import { TicketsContext } from "../../context/Tickets/TicketsContext";
 import TransferTicketModalCustom from "../TransferTicketModalCustom";
 import ScheduleModal from "../ScheduleModal";
 import ConfirmationModal from "../ConfirmationModal";
+import TagsDropdown from "../TagsDropdown";
+import useTicketTagsMode from "../../hooks/useTicketTagsMode";
 
 const useStyles = makeStyles(theme => ({
 	actionButtons: {
@@ -163,6 +165,7 @@ const TicketActionButtonsCustom = ({ ticket, handleClose }) => {
 	};
 	const [optimisticBotActive, setOptimisticBotActive] = useState(null);
 	const [botSwitching, setBotSwitching] = useState(false);
+	const ticketTagsMode = useTicketTagsMode();
 
 	useEffect(() => {
 		setOptimisticBotActive(null);
@@ -191,6 +194,9 @@ const TicketActionButtonsCustom = ({ ticket, handleClose }) => {
 	const hasAiAgent = Boolean(ticket.promptId || ticket.queue?.promptId || ticket.whatsapp?.promptId);
 	return (
 		<div className={classes.actionButtons} style={{ display: "flex", alignItems: "center", gap: isMobile ? 4 : 6 }}>
+			{(ticketTagsMode === "dropdown" || ticketTagsMode === "both") && (
+				<TagsDropdown ticket={ticket} />
+			)}
 			{ticket.status !== "closed" && !ticket.isGroup && hasAiAgent && (
 				<ButtonGroup
 					size="small"
