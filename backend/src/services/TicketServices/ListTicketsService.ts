@@ -371,24 +371,37 @@ const ListTicketsService = async ({
   }
 
   if (Array.isArray(users) && users.length > 0) {
-    const ticketsUserFilter: any[] | null = [];
-    for (let user of users) {
-      const ticketUsers = await Ticket.findAll({
-        where: { userId: user }
+    const parsedUserIds = users.map(id => Number(id));
+    const includeNoUser = parsedUserIds.includes(0);
+    const cleanUserIds = parsedUserIds.filter(id => Number.isInteger(id) && id > 0);
+
+    let allowedUserIds: number[] = [];
+    if (cleanUserIds.length > 0) {
+      const companyUsers = await User.findAll({
+        where: { id: { [Op.in]: cleanUserIds }, companyId },
+        attributes: ["id"]
       });
-      if (ticketUsers) {
-        ticketsUserFilter.push(ticketUsers.map(t => t.id));
-      }
+      allowedUserIds = companyUsers.map(u => u.id);
     }
 
-    const ticketsIntersection: number[] = intersection(...ticketsUserFilter);
-
-    whereCondition = {
-      ...whereCondition,
-      id: {
-        [Op.in]: ticketsIntersection
-      }
-    };
+    if (includeNoUser && allowedUserIds.length > 0) {
+      whereCondition = {
+        ...whereCondition,
+        userId: { [Op.or]: [{ [Op.in]: allowedUserIds }, { [Op.is]: null }] }
+      };
+    } else if (includeNoUser) {
+      whereCondition = {
+        ...whereCondition,
+        userId: { [Op.is]: null }
+      };
+    } else if (allowedUserIds.length > 0) {
+      whereCondition = {
+        ...whereCondition,
+        userId: { [Op.in]: allowedUserIds }
+      };
+    } else {
+      return { tickets: [], count: 0, hasMore: false };
+    }
   }
 
   const limit = 40;

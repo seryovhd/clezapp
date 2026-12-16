@@ -20,6 +20,8 @@ import {
   LabelOutlined as LabelOutlinedIcon,
   DoneAll as DoneAllIcon,
   Apps as AppsIcon,
+  PersonOutline as PersonOutlineIcon,
+  Check as CheckIcon,
 } from "@material-ui/icons";
 import {
   makeStyles,
@@ -72,6 +74,70 @@ const useStyles = makeStyles((theme) => ({
       theme.palette.type === "dark"
         ? "1px solid rgba(255,255,255,0.08)"
         : "1px solid rgba(0,0,0,0.08)",
+  },
+  adminUserRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    width: "100%",
+    minWidth: 0,
+  },
+  adminUserBtn: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
+    height: 32,
+    maxWidth: "100%",
+    padding: "0 10px",
+    borderRadius: 8,
+    border:
+      theme.palette.type === "dark"
+        ? "1px solid rgba(255,255,255,0.14)"
+        : "1px solid rgba(0,0,0,0.14)",
+    backgroundColor:
+      theme.palette.type === "dark" ? "rgba(255,255,255,0.05)" : "#f8fafc",
+    color: theme.palette.text.primary,
+    fontSize: "0.8rem",
+    fontWeight: 500,
+    cursor: "pointer",
+    textTransform: "none",
+    transition: "all 0.15s ease",
+    "&:hover": {
+      backgroundColor:
+        theme.palette.type === "dark" ? "rgba(255,255,255,0.09)" : "#f1f5f9",
+      borderColor: theme.palette.primary.main,
+    },
+  },
+  adminUserBtnActive: {
+    borderColor: theme.palette.primary.main,
+    backgroundColor:
+      theme.palette.type === "dark"
+        ? "rgba(0, 168, 132, 0.16)"
+        : "rgba(0, 168, 132, 0.08)",
+    color: theme.palette.primary.main,
+    fontWeight: 600,
+  },
+  adminUserMenuPaper: {
+    width: 260,
+    maxWidth: "calc(100vw - 24px)",
+    maxHeight: 360,
+    borderRadius: 10,
+    display: "flex",
+    flexDirection: "column",
+  },
+  adminUserSearchBox: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    padding: "6px 10px",
+    margin: "4px 8px",
+    borderRadius: 8,
+    border:
+      theme.palette.type === "dark"
+        ? "1px solid rgba(255,255,255,0.12)"
+        : "1px solid rgba(0,0,0,0.12)",
+    backgroundColor:
+      theme.palette.type === "dark" ? "rgba(255,255,255,0.04)" : "#f8fafc",
   },
   searchRow: {
     display: "flex",
@@ -374,6 +440,13 @@ const TicketsManagerTabs = () => {
   const [selectedQueueIds, setSelectedQueueIds] = useState(userQueueIds);
   const [selectedWhatsappIds, setSelectedWhatsappIds] = useState([]);
 
+  // Filtro de usuarios para ADMIN (encima del buscador)
+  const [availableUsers, setAvailableUsers] = useState([]);
+  const [selectedUserIds, setSelectedUserIds] = useState([]);
+  const [userFilterAnchor, setUserFilterAnchor] = useState(null);
+  const [userFilterSearch, setUserFilterSearch] = useState("");
+  const userFilterSearchRef = useRef(null);
+
   // Menú de 3 puntos
   const [moreMenuAnchor, setMoreMenuAnchor] = useState(null);
   const [readOnAccept, setReadOnAccept] = useState(
@@ -433,10 +506,11 @@ const TicketsManagerTabs = () => {
     let mounted = true;
     const loadMetadata = async () => {
       try {
-        const [tagsRes, settingsRes, whatsappRes] = await Promise.all([
+        const [tagsRes, settingsRes, whatsappRes, usersRes] = await Promise.all([
           api.get("/tags/list").catch(() => ({ data: [] })),
           api.get("/settings/").catch(() => ({ data: [] })),
           api.get("/whatsapp", { params: { companyId: user?.companyId, session: 0 } }).catch(() => ({ data: [] })),
+          isAdmin ? api.get("/users/list").catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
         ]);
 
         if (!mounted) return;
@@ -447,6 +521,10 @@ const TicketsManagerTabs = () => {
 
         if (Array.isArray(whatsappRes?.data)) {
           setAvailableWhatsapps(whatsappRes.data);
+        }
+
+        if (isAdmin && Array.isArray(usersRes?.data)) {
+          setAvailableUsers(usersRes.data);
         }
 
         const settings = Array.isArray(settingsRes?.data) ? settingsRes.data : [];
@@ -593,6 +671,35 @@ const TicketsManagerTabs = () => {
   }, [allPills, pillsContainerWidth, compactTabs]);
 
   const getShowAllValue = () => (isAdmin ? showAllTickets : false);
+
+  const hasOtherOrMultiUserFilter =
+    isAdmin &&
+    (selectedUserIds.length > 1 ||
+      (selectedUserIds.length === 1 && selectedUserIds[0] !== user?.id));
+
+  const toggleUserFilterId = (targetId) => {
+    setSelectedUserIds((prev) =>
+      prev.includes(targetId) ? prev.filter((id) => id !== targetId) : [...prev, targetId]
+    );
+  };
+
+  const getUserFilterButtonLabel = () => {
+    if (selectedUserIds.length === 0) return "Todos";
+    if (selectedUserIds.length === 1) {
+      const onlyId = selectedUserIds[0];
+      if (onlyId === user?.id) return "Míos";
+      if (onlyId === 0) return "Sin usuario";
+      return availableUsers.find((u) => u.id === onlyId)?.name || "Usuario";
+    }
+    return `Usuarios (${selectedUserIds.length})`;
+  };
+
+  const filteredUsersList = useMemo(() => {
+    const q = userFilterSearch.trim().toLowerCase();
+    return availableUsers
+      .filter((u) => u.id !== user?.id)
+      .filter((u) => !q || (u.name || "").toLowerCase().includes(q));
+  }, [availableUsers, userFilterSearch, user?.id]);
 
   const isDefaultUserQueues =
     selectedQueueIds.length === userQueueIds.length &&
@@ -851,8 +958,32 @@ const TicketsManagerTabs = () => {
         }}
       />
 
-      {/* Cabecera unificada: Buscador + Filtros + Menú 3 puntos + Píldoras */}
+      {/* Cabecera unificada: Selector Admin + Buscador + Filtros + Menú 3 puntos + Píldoras */}
       <div className={classes.topHeader}>
+        {isAdmin && (
+          <div className={classes.adminUserRow}>
+            <button
+              type="button"
+              className={`${classes.adminUserBtn} ${
+                selectedUserIds.length > 0 ? classes.adminUserBtnActive : ""
+              }`}
+              onClick={(e) => setUserFilterAnchor(e.currentTarget)}
+            >
+              <PersonOutlineIcon style={{ fontSize: 17 }} />
+              <span
+                style={{
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                  maxWidth: 180,
+                }}
+              >
+                {getUserFilterButtonLabel()}
+              </span>
+              <KeyboardArrowDownIcon style={{ fontSize: 17 }} />
+            </button>
+          </div>
+        )}
         <div className={classes.searchRow}>
           <div className={classes.searchBox}>
             <SearchIcon style={{ fontSize: 18, opacity: 0.65, flexShrink: 0 }} />
@@ -1411,6 +1542,139 @@ const TicketsManagerTabs = () => {
         ))}
       </Menu>
 
+      {/* Popover de Filtro por Usuario (solo ADMIN) */}
+      {isAdmin && (
+        <Popover
+          open={Boolean(userFilterAnchor)}
+          anchorEl={userFilterAnchor}
+          onClose={() => {
+            setUserFilterAnchor(null);
+            setUserFilterSearch("");
+          }}
+          anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+          transformOrigin={{ vertical: "top", horizontal: "left" }}
+          PaperProps={{ className: classes.adminUserMenuPaper }}
+          TransitionProps={{
+            onEntered: () => {
+              if (userFilterSearchRef.current) {
+                userFilterSearchRef.current.focus();
+              }
+            },
+          }}
+        >
+          <MenuItem
+            dense
+            selected={selectedUserIds.length === 0}
+            onClick={() => {
+              setSelectedUserIds([]);
+              setUserFilterAnchor(null);
+              setUserFilterSearch("");
+            }}
+          >
+            <ListItemIcon style={{ minWidth: 30 }}>
+              {selectedUserIds.length === 0 ? (
+                <CheckIcon fontSize="small" color="primary" />
+              ) : null}
+            </ListItemIcon>
+            <span style={{ fontWeight: selectedUserIds.length === 0 ? 600 : 400 }}>
+              Todos
+            </span>
+          </MenuItem>
+
+          <MenuItem
+            dense
+            selected={selectedUserIds.includes(user?.id)}
+            onClick={() => toggleUserFilterId(user?.id)}
+          >
+            <Checkbox
+              size="small"
+              color="primary"
+              checked={selectedUserIds.includes(user?.id)}
+              style={{ padding: "2px 6px 2px 0" }}
+            />
+            <span style={{ fontWeight: selectedUserIds.includes(user?.id) ? 600 : 400 }}>
+              Míos
+            </span>
+          </MenuItem>
+
+          <Divider style={{ margin: "4px 0" }} />
+
+          <ListSubheader
+            disableSticky
+            style={{
+              fontSize: "0.75rem",
+              fontWeight: 600,
+              lineHeight: "28px",
+              paddingLeft: 14,
+            }}
+          >
+            Responsable
+          </ListSubheader>
+
+          <div className={classes.adminUserSearchBox}>
+            <SearchIcon style={{ fontSize: 16, opacity: 0.6 }} />
+            <InputBase
+              inputRef={userFilterSearchRef}
+              placeholder="Buscar usuario..."
+              value={userFilterSearch}
+              onChange={(e) => setUserFilterSearch(e.target.value)}
+              style={{ fontSize: "0.8rem", width: "100%" }}
+            />
+            {userFilterSearch && (
+              <IconButton
+                size="small"
+                style={{ padding: 2 }}
+                onClick={() => setUserFilterSearch("")}
+              >
+                <CloseIcon style={{ fontSize: 14 }} />
+              </IconButton>
+            )}
+          </div>
+
+          <div style={{ overflowY: "auto", maxHeight: 210 }}>
+            <MenuItem dense onClick={() => toggleUserFilterId(0)}>
+              <Checkbox
+                size="small"
+                color="primary"
+                checked={selectedUserIds.includes(0)}
+                style={{ padding: "2px 6px 2px 0" }}
+              />
+              <span>Sin usuario</span>
+            </MenuItem>
+
+            {filteredUsersList.map((u) => (
+              <MenuItem key={u.id} dense onClick={() => toggleUserFilterId(u.id)}>
+                <Checkbox
+                  size="small"
+                  color="primary"
+                  checked={selectedUserIds.includes(u.id)}
+                  style={{ padding: "2px 6px 2px 0" }}
+                />
+                <span
+                  style={{
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {u.name}
+                </span>
+              </MenuItem>
+            ))}
+
+            {filteredUsersList.length === 0 && (
+              <Typography
+                variant="caption"
+                color="textSecondary"
+                style={{ display: "block", padding: "8px 14px" }}
+              >
+                Sin coincidencias
+              </Typography>
+            )}
+          </div>
+        </Popover>
+      )}
+
       <Snackbar
         open={snackbarOpen}
         onClose={() => setSnackbarOpen(false)}
@@ -1440,10 +1704,11 @@ const TicketsManagerTabs = () => {
       <div className={classes.listContainer}>
         <TicketsList
           status="open"
-          showAll={getShowAllValue()}
+          showAll={getShowAllValue() || hasOtherOrMultiUserFilter}
           adminShowAll={getShowAllValue()}
           selectedQueueIds={effectiveQueueIds}
           whatsappIds={selectedWhatsappIds}
+          users={isAdmin ? selectedUserIds : undefined}
           searchParam={debouncedSearch}
           tags={buildCombinedTags("open")}
           withUnreadMessages={getQuickFilterForTab("open") === "unread"}
@@ -1454,10 +1719,11 @@ const TicketsManagerTabs = () => {
 
         <TicketsList
           status="pending"
-          showAll={getShowAllValue()}
+          showAll={getShowAllValue() || hasOtherOrMultiUserFilter}
           adminShowAll={getShowAllValue()}
           selectedQueueIds={effectiveQueueIds}
           whatsappIds={selectedWhatsappIds}
+          users={isAdmin ? selectedUserIds : undefined}
           searchParam={debouncedSearch}
           tags={buildCombinedTags("pending")}
           withUnreadMessages={getQuickFilterForTab("pending") === "unread"}
@@ -1472,6 +1738,7 @@ const TicketsManagerTabs = () => {
             adminShowAll={getShowAllValue()}
             selectedQueueIds={effectiveQueueIds}
             whatsappIds={selectedWhatsappIds}
+            users={isAdmin ? selectedUserIds : undefined}
             searchParam={debouncedSearch}
             tags={buildCombinedTags("closed")}
             updateCount={() => {}}
@@ -1484,6 +1751,7 @@ const TicketsManagerTabs = () => {
             status="group"
             showAll={true}
             selectedQueueIds={isDefaultUserQueues ? [] : selectedQueueIds}
+            users={isAdmin ? selectedUserIds : undefined}
             searchParam={debouncedSearch}
             tags={buildCombinedTags("group")}
             updateCount={setGroupCount}
@@ -1498,6 +1766,7 @@ const TicketsManagerTabs = () => {
             adminShowAll={getShowAllValue()}
             selectedQueueIds={effectiveQueueIds}
             whatsappIds={selectedWhatsappIds}
+            users={isAdmin ? selectedUserIds : undefined}
             searchParam={debouncedSearch}
             tags={buildCombinedTags("postponed")}
             updateCount={() => {}}
@@ -1512,6 +1781,7 @@ const TicketsManagerTabs = () => {
             adminShowAll={getShowAllValue()}
             selectedQueueIds={effectiveQueueIds}
             whatsappIds={selectedWhatsappIds}
+            users={isAdmin ? selectedUserIds : undefined}
             searchParam={debouncedSearch}
             tags={buildCombinedTags("all")}
             withUnreadMessages={getQuickFilterForTab("all") === "unread"}

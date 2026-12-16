@@ -311,6 +311,16 @@ const TicketsListCustom = (props) => {
               }
             }
 
+            const activeUserIds = usersRef.current;
+            if (Array.isArray(activeUserIds) && activeUserIds.length > 0) {
+              const matchesUser = ticket.userId
+                ? activeUserIds.includes(ticket.userId)
+                : activeUserIds.includes(0);
+              if (!matchesUser) {
+                return prev.filter((t) => t.id !== ticket.id);
+              }
+            }
+
             const existsIndex = prev.findIndex((t) => t.id === ticket.id);
 
             // Si el ticket cambió a otro estado, remover de este tab (excepto en "all")
