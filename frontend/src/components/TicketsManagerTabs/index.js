@@ -1739,6 +1739,7 @@ const TicketsManagerTabs = () => {
         {closedBox && visitedTabs.closed && (
           <TicketsList
             status="closed"
+            isActive={activeTab === "closed"}
             showAll={getShowAllValue() || isAdmin || hasAllTicket}
             adminShowAll={getShowAllValue()}
             selectedQueueIds={effectiveQueueIds}
@@ -1767,6 +1768,7 @@ const TicketsManagerTabs = () => {
         {closedBox && visitedTabs.postponed && (
           <TicketsList
             status="postponed"
+            isActive={activeTab === "postponed"}
             showAll={getShowAllValue() || isAdmin || hasAllTicket}
             adminShowAll={getShowAllValue()}
             selectedQueueIds={effectiveQueueIds}
@@ -1782,6 +1784,7 @@ const TicketsManagerTabs = () => {
         {allBox && visitedTabs.all && (
           <TicketsList
             status="all"
+            isActive={activeTab === "all"}
             showAll={getShowAllValue() || isAdmin || hasAllTicket}
             adminShowAll={getShowAllValue()}
             selectedQueueIds={effectiveQueueIds}

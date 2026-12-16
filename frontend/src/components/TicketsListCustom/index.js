@@ -118,6 +118,7 @@ const TicketsListCustom = (props) => {
     style,
     showAll = false,
     adminShowAll = false,
+    isActive = true,
     searchParam,
     tags,
     users,
@@ -152,9 +153,23 @@ const TicketsListCustom = (props) => {
   dateRangeRef.current = dateRange;
   const withUnreadRef = useRef(withUnreadMessages);
   withUnreadRef.current = withUnreadMessages;
+  const showAllRef = useRef(showAll);
+  showAllRef.current = showAll;
+  const adminShowAllRef = useRef(adminShowAll);
+  adminShowAllRef.current = adminShowAll;
+  const abortControllerRef = useRef(null);
+  const needsReloadRef = useRef(false);
 
   // CARGA DE TICKETS (Permite modo silencioso para evitar parpadeos / flash)
   const loadTickets = async (page = 1, shouldReset = true, isSilent = false) => {
+    if (shouldReset && abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    if (shouldReset) {
+      abortControllerRef.current = controller;
+    }
+
     if (!isSilent) {
       setLoading(true);
     }
@@ -164,8 +179,8 @@ const TicketsListCustom = (props) => {
         status: status,
         queueIds: JSON.stringify(selectedQueueIdsRef.current || []),
         pageNumber: page,
-        showAll: showAll.toString(),
-        adminShowAll: adminShowAll.toString()
+        showAll: showAllRef.current.toString(),
+        adminShowAll: adminShowAllRef.current.toString()
       };
 
       if (searchParam) {
@@ -196,7 +211,10 @@ const TicketsListCustom = (props) => {
         params.withUnreadMessages = "true";
       }
 
-      const { data } = await api.get("/tickets", { params });
+      const { data } = await api.get("/tickets", {
+        params,
+        signal: controller.signal
+      });
 
       if (shouldReset) {
         setTicketsList(data.tickets || []);
@@ -207,6 +225,9 @@ const TicketsListCustom = (props) => {
       setHasMore(data.hasMore);
 
     } catch (error) {
+      if (error?.name === "CanceledError" || error?.code === "ERR_CANCELED") {
+        return;
+      }
       console.error("Error cargando tickets:", error);
       if (shouldReset) {
         setTicketsList([]);
@@ -225,11 +246,27 @@ const TicketsListCustom = (props) => {
   const whatsappIdsKey = JSON.stringify(whatsappIds || []);
 
   // CARGA INICIAL Y AL CAMBIAR DEPENDENCIAS
+  // Pestañas pesadas (closed, postponed, all) solo recargan si están visibles; si están ocultas, se marcan para recargar al volver a entrar
   useEffect(() => {
+    const isHeavyTab = status === "closed" || status === "postponed" || status === "all";
+    if (isHeavyTab && !isActive) {
+      needsReloadRef.current = true;
+      return;
+    }
+    needsReloadRef.current = false;
     setPageNumber(1);
     loadTickets(1, true, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, queueIdsKey, showAll, adminShowAll, searchParam, tagsKey, usersKey, whatsappIdsKey, dateRange, withUnreadMessages]);
+
+  useEffect(() => {
+    if (isActive && needsReloadRef.current) {
+      needsReloadRef.current = false;
+      setPageNumber(1);
+      loadTickets(1, true, false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isActive]);
 
   // CARGA MÁS TICKETS CUANDO CAMBIA pageNumber
   useEffect(() => {
@@ -276,12 +313,12 @@ const TicketsListCustom = (props) => {
             if (isGroupTicket && status !== "all") return prev;
 
             const hasAllTicket = user?.allTicket === "enabled" || user?.allTicket === "enable";
-            const allowNoQueue = hasAllTicket || adminShowAll;
+            const allowNoQueue = hasAllTicket || adminShowAllRef.current;
             if (!allowNoQueue && !ticket.queueId && status !== "group") {
               return prev.filter((t) => t.id !== ticket.id);
             }
 
-            if (!showAll) {
+            if (!showAllRef.current) {
               if (status === "open" && ticket.userId !== user?.id) {
                 return prev.filter((t) => t.id !== ticket.id);
               }
@@ -470,9 +507,12 @@ const TicketsListCustom = (props) => {
       if (socketReloadTimer.current) {
         clearTimeout(socketReloadTimer.current);
       }
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
       socket.disconnect();
     };
-  }, [status, socketManager, showAll, adminShowAll, searchParam]);
+  }, [status, socketManager]);
 
   // Filtrado memoizado de tickets (en "all" se incluyen también los grupos)
   const nonGroupTickets = useMemo(() => {
