@@ -1527,9 +1527,14 @@ const TicketsManagerTabs = () => {
           dense
           onClick={() => {
             setMoreMenuAnchor(null);
-            setActiveTab("open");
+            const targetTab = activeTab === "pending" ? "pending" : "open";
+            if (activeTab !== targetTab) {
+              setActiveTab(targetTab);
+            }
             setTimeout(() => {
-              window.dispatchEvent(new CustomEvent("enter-ticket-selection-mode"));
+              window.dispatchEvent(
+                new CustomEvent("enter-ticket-selection-mode", { detail: { status: targetTab } })
+              );
             }, 40);
           }}
         >
@@ -1790,6 +1795,7 @@ const TicketsManagerTabs = () => {
           tags={buildCombinedTags("pending")}
           withUnreadMessages={showOnlyUnread || getQuickFilterForTab("pending") === "unread"}
           updateCount={setPendingCount}
+          enableSelection={true}
           style={applyPanelStyle("pending")}
         />
 

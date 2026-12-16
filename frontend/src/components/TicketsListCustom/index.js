@@ -544,14 +544,15 @@ const TicketsListCustom = (props) => {
 
   useEffect(() => {
     if (!enableSelection) return;
-    const onEnterSelection = () => {
+    const onEnterSelection = (e) => {
+      if (e?.detail?.status && e.detail.status !== status) return;
       setSelectionMode(true);
     };
     window.addEventListener("enter-ticket-selection-mode", onEnterSelection);
     return () => {
       window.removeEventListener("enter-ticket-selection-mode", onEnterSelection);
     };
-  }, [enableSelection]);
+  }, [enableSelection, status]);
 
   const handleToggleSelect = (id) => {
     setSelectedTicketIds((prev) =>
@@ -579,6 +580,24 @@ const TicketsListCustom = (props) => {
     setBulkLoading(true);
     try {
       await api.post("/tickets/bulk-resolve", { ticketIds: selectedTicketIds });
+      handleExitSelectionMode();
+      history.push("/tickets/");
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setBulkLoading(false);
+    }
+  };
+
+  const handleBulkAccept = async () => {
+    if (selectedTicketIds.length === 0 || bulkLoading) return;
+    setBulkLoading(true);
+    try {
+      const readOnAccept = localStorage.getItem("readChatOnAccept") !== "disabled";
+      await api.post("/tickets/bulk-accept", {
+        ticketIds: selectedTicketIds,
+        markAsRead: readOnAccept,
+      });
       handleExitSelectionMode();
       history.push("/tickets/");
     } catch (err) {
@@ -633,26 +652,53 @@ const TicketsListCustom = (props) => {
               </Typography>
             </div>
             <div className={classes.selectionActions}>
-              <Button
-                size="small"
-                variant="contained"
-                color="primary"
-                disabled={selectedTicketIds.length === 0 || bulkLoading}
-                onClick={handleBulkResolve}
-                className={classes.selectionBtn}
-              >
-                Resolver
-              </Button>
-              <Button
-                size="small"
-                variant="outlined"
-                color="primary"
-                disabled={selectedTicketIds.length === 0 || bulkLoading}
-                onClick={() => setBulkTransferOpen(true)}
-                className={classes.selectionBtn}
-              >
-                Transferir
-              </Button>
+              {status === "pending" ? (
+                <>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    color="primary"
+                    disabled={selectedTicketIds.length === 0 || bulkLoading}
+                    onClick={handleBulkAccept}
+                    className={classes.selectionBtn}
+                  >
+                    Aceptar
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="primary"
+                    disabled={selectedTicketIds.length === 0 || bulkLoading}
+                    onClick={handleBulkResolve}
+                    className={classes.selectionBtn}
+                  >
+                    Cerrar
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    color="primary"
+                    disabled={selectedTicketIds.length === 0 || bulkLoading}
+                    onClick={handleBulkResolve}
+                    className={classes.selectionBtn}
+                  >
+                    Resolver
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="primary"
+                    disabled={selectedTicketIds.length === 0 || bulkLoading}
+                    onClick={() => setBulkTransferOpen(true)}
+                    className={classes.selectionBtn}
+                  >
+                    Transferir
+                  </Button>
+                </>
+              )}
               <IconButton
                 size="small"
                 onClick={handleExitSelectionMode}

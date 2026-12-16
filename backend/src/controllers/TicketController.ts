@@ -504,6 +504,34 @@ export const bulkResolve = async (req: Request, res: Response): Promise<Response
   return res.status(200).json({ resolvedIds });
 };
 
+export const bulkAccept = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId, id: userId } = req.user;
+  const ticketIds: number[] = Array.isArray(req.body?.ticketIds)
+    ? req.body.ticketIds.map((id: any) => Number(id)).filter((id: number) => Number.isInteger(id) && id > 0)
+    : [];
+  const markAsRead = req.body?.markAsRead !== false;
+
+  if (ticketIds.length === 0) {
+    return res.status(400).json({ error: "No se enviaron tickets válidos" });
+  }
+
+  const acceptedIds: number[] = [];
+  for (const id of ticketIds) {
+    try {
+      await UpdateTicketService({
+        ticketData: { status: "open", userId: Number(userId), markAsRead },
+        ticketId: String(id),
+        companyId
+      });
+      acceptedIds.push(id);
+    } catch (err) {
+      // Continuar con el resto
+    }
+  }
+
+  return res.status(200).json({ acceptedIds });
+};
+
 export const bulkTransfer = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = req.user;
   const ticketIds: number[] = Array.isArray(req.body?.ticketIds)

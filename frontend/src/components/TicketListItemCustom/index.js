@@ -983,15 +983,37 @@ const TicketListItemCustom = ({
 
               <div className={classes.tagsContainer}>
                 {channelInfo && hideConnectionTag !== "enabled" && (
-                  <span
-                    className={classes.tagChip}
-                    style={{
-                      backgroundColor: channelInfo.color,
-                      color: "#fff",
-                    }}
+                  <Tooltip
+                    title={
+                      ticket.whatsapp?.name
+                        ? `${channelInfo.label} · ${ticket.whatsapp.name}`
+                        : channelInfo.label
+                    }
+                    arrow
                   >
-                    {channelInfo.label}
-                  </span>
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        color: channelInfo.color,
+                        flexShrink: 0,
+                      }}
+                      aria-label={channelInfo.label}
+                    >
+                      {channelInfo.label === "Instagram" ? (
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          <path d="M7.8 2h8.4C19.4 2 22 4.6 22 7.8v8.4a5.8 5.8 0 0 1-5.8 5.8H7.8C4.6 22 2 19.4 2 16.2V7.8A5.8 5.8 0 0 1 7.8 2m-.2 2A3.6 3.6 0 0 0 4 7.6v8.8C4 18.39 5.61 20 7.6 20h8.8a3.6 3.6 0 0 0 3.6-3.6V7.6C20 5.61 18.39 4 16.4 4H7.6m9.65 1.5a1.25 1.25 0 0 1 1.25 1.25A1.25 1.25 0 0 1 17.25 8 1.25 1.25 0 0 1 16 6.75a1.25 1.25 0 0 1 1.25-1.25M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3z" />
+                        </svg>
+                      ) : channelInfo.label === "Facebook" ? (
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          <path d="M12 2C6.48 2 2 6.15 2 11.27c0 2.92 1.46 5.52 3.74 7.22V22l3.4-1.87c.91.25 1.87.39 2.86.39 5.52 0 10-4.15 10-9.27S17.52 2 12 2zm1 12.47-2.55-2.72-4.97 2.72 5.47-5.8 2.61 2.72 4.91-2.72-5.47 5.8z" />
+                        </svg>
+                      ) : (
+                        <WhatsAppIcon style={{ fontSize: 18 }} />
+                      )}
+                    </span>
+                  </Tooltip>
                 )}
                 {ticketUser && hideAgentTag !== "enabled" && (
                   <span
@@ -1153,7 +1175,7 @@ const TicketListItemCustom = ({
             )}
           </div>
           <Box display="flex" alignItems="stretch">
-            {ticket.status === "pending" && !ticket.isGroup && (
+            {ticket.status === "pending" && !ticket.isGroup && !selectionMode && (
               <Button
                 variant="contained"
                 size="small"
