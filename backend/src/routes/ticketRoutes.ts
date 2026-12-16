@@ -27,6 +27,8 @@ ticketRoutes.put("/tickets/:ticketId/unread", isAuth, TicketController.markUnrea
 
 ticketRoutes.post("/tickets/:ticketId/postpone", isAuth, TicketController.postponeTicket);
 
+ticketRoutes.post("/tickets/:ticketId/read", isAuth, TicketController.markAsRead);
+
 ticketRoutes.post("/tickets/bulk-resolve", isAuth, TicketController.bulkResolve);
 
 ticketRoutes.post("/tickets/bulk-accept", isAuth, TicketController.bulkAccept);

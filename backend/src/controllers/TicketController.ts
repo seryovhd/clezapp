@@ -13,6 +13,7 @@ import ListTicketsServiceReport from "../services/TicketServices/ListTicketsServ
 import UpdateTicketService from "../services/TicketServices/UpdateTicketService";
 import ListTicketsServiceKanban from "../services/TicketServices/ListTicketsServiceKanban";
 import { switchTicketBotMode } from "../services/IntegrationsServices/AIService";
+import SetTicketMessagesAsRead from "../helpers/SetTicketMessagesAsRead";
 
 type IndexQuery = {
   searchParam: string;
@@ -530,6 +531,18 @@ export const bulkAccept = async (req: Request, res: Response): Promise<Response>
   }
 
   return res.status(200).json({ acceptedIds });
+};
+
+export const markAsRead = async (req: Request, res: Response): Promise<Response> => {
+  const { ticketId } = req.params;
+  const { companyId } = req.user;
+
+  const ticket = await ShowTicketService(ticketId, companyId);
+  if (ticket) {
+    SetTicketMessagesAsRead(ticket).catch(() => {});
+  }
+
+  return res.status(200).json({ ok: true });
 };
 
 export const bulkTransfer = async (req: Request, res: Response): Promise<Response> => {

@@ -26,7 +26,7 @@ const SetTicketMessagesAsRead = async (ticket: Ticket): Promise<void> => {
     }
 
     // Buscar todos los mensajes entrantes aún no leídos para este ticket
-    const unreadMessages = await Message.findAll({
+    let messagesToMark = await Message.findAll({
       where: {
         ticketId: ticket.id,
         fromMe: false,
@@ -34,6 +34,20 @@ const SetTicketMessagesAsRead = async (ticket: Ticket): Promise<void> => {
       },
       order: [["createdAt", "DESC"]]
     });
+
+    // Fallback: si en BD ya figuraban read=true pero el usuario abrió el chat, sincronizar el último mensaje entrante con WhatsApp
+    if (messagesToMark.length === 0) {
+      const latestIncoming = await Message.findOne({
+        where: {
+          ticketId: ticket.id,
+          fromMe: false
+        },
+        order: [["createdAt", "DESC"]]
+      });
+      if (latestIncoming) {
+        messagesToMark = [latestIncoming];
+      }
+    }
 
     const evolutionConfig = await EvolutionApiService.getConfig(ticket.companyId);
     const isEvolution = ticket.whatsapp?.type === "evolution" ||
@@ -44,9 +58,9 @@ const SetTicketMessagesAsRead = async (ticket: Ticket): Promise<void> => {
     // 1. CASO EVOLUTION API v2
     // ==========================================
     if (isEvolution && ticket.whatsapp) {
-      if (unreadMessages.length > 0) {
+      if (messagesToMark.length > 0) {
         const destination = await getDestinationJid(ticket);
-        const readPayload = unreadMessages.map(m => ({
+        const readPayload = messagesToMark.map(m => ({
           id: m.id,
           fromMe: false,
           remoteJid: m.remoteJid || destination
@@ -64,16 +78,24 @@ const SetTicketMessagesAsRead = async (ticket: Ticket): Promise<void> => {
         if (wbot) {
           const destination = await getDestinationJid(ticket, wbot);
 
-          if (unreadMessages.length > 0) {
+          if (messagesToMark.length > 0) {
             const keys: proto.IMessageKey[] = [];
+            let latestTimestamp: number | undefined;
 
-            for (const msg of unreadMessages) {
-              let parsedKey: any = null;
+            for (const msg of messagesToMark) {
+              let parsed: any = null;
               if (msg.dataJson) {
                 try {
-                  const parsed = typeof msg.dataJson === "string" ? JSON.parse(msg.dataJson) : msg.dataJson;
-                  parsedKey = parsed?.key;
+                  parsed = typeof msg.dataJson === "string" ? JSON.parse(msg.dataJson) : msg.dataJson;
                 } catch (e) {}
+              }
+              const parsedKey = parsed?.key;
+
+              if (latestTimestamp === undefined) {
+                const rawTs = parsed?.messageTimestamp;
+                latestTimestamp = rawTs
+                  ? Number(rawTs)
+                  : Math.floor(new Date(msg.createdAt).getTime() / 1000);
               }
 
               keys.push({
@@ -92,17 +114,36 @@ const SetTicketMessagesAsRead = async (ticket: Ticket): Promise<void> => {
             }
 
             // B) Modificar el contador de no leídos a 0 en WhatsApp Web y Móvil (syncd state)
+            const lastKey = keys[0];
+            const primaryJid = lastKey.remoteJid || destination;
+            const lastMsgPayload = [{
+              key: lastKey,
+              messageTimestamp: latestTimestamp || Math.floor(Date.now() / 1000)
+            }];
+
             try {
-              const lastKey = keys[0];
               await (wbot as WASocket).chatModify(
                 {
                   markRead: true,
-                  lastMessages: [{ key: lastKey }]
+                  lastMessages: lastMsgPayload
                 },
-                destination
+                primaryJid
               );
             } catch (eModify) {
-              logger.warn(`[Baileys] Error en chatModify markRead: ${eModify}`);
+              logger.warn(`[Baileys] Error en chatModify markRead (${primaryJid}): ${eModify}`);
+            }
+
+            // Si el JID resuelto difiere del remoteJid del mensaje (ej. @lid vs @s.whatsapp.net), sincronizar también el JID destino
+            if (destination && destination !== primaryJid) {
+              try {
+                await (wbot as WASocket).chatModify(
+                  {
+                    markRead: true,
+                    lastMessages: lastMsgPayload
+                  },
+                  destination
+                );
+              } catch (_) {}
             }
           }
         }

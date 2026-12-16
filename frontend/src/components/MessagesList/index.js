@@ -848,6 +848,8 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
 
     joinTargetRoom();
 
+    let liveReadTimer = null;
+
     const onAppMessage = (data) => {
       if (!data?.message) return;
 
@@ -874,6 +876,19 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
           }
         }
         scrollToBottom();
+
+        // Si el usuario está viendo activamente este chat y la pestaña está visible, marcar como leído en WhatsApp en vivo
+        if (
+          !data.message.fromMe &&
+          currentTicket?.id &&
+          document.visibilityState === "visible"
+        ) {
+          if (liveReadTimer) clearTimeout(liveReadTimer);
+          const readTicketId = currentTicket.id;
+          liveReadTimer = setTimeout(() => {
+            api.post(`/tickets/${readTicketId}/read`).catch(() => {});
+          }, 500);
+        }
       }
 
       if (data.action === "update" && isTargetTicket) {
@@ -908,6 +923,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
     socket.on(`company-${companyId}-appMessage`, onAppMessage);
 
     return () => {
+      if (liveReadTimer) clearTimeout(liveReadTimer);
       socket.disconnect();
     };
   }, [ticketId, ticket?.id, socketManager]);
