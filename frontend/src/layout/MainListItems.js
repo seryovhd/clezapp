@@ -6,7 +6,7 @@ import ListItemIcon from "@material-ui/core/ListItemIcon";
 import ListItemText from "@material-ui/core/ListItemText";
 import ListSubheader from "@material-ui/core/ListSubheader";
 import Divider from "@material-ui/core/Divider";
-import { Badge } from "@material-ui/core";
+import { Badge, Collapse, IconButton } from "@material-ui/core";
 import SyncAltIcon from "@material-ui/icons/SyncAlt";
 import SettingsOutlinedIcon from "@material-ui/icons/SettingsOutlined";
 import AutorenewIcon from '@material-ui/icons/Autorenew';
@@ -25,7 +25,15 @@ import { isArray } from "lodash";
 import api from "../services/api";
 import toastError from "../errors/toastError";
 import { makeStyles } from "@material-ui/core/styles";
-import { AttachFile, DeviceHubOutlined, Android as AndroidIcon } from '@material-ui/icons';
+import {
+  AttachFile,
+  DeviceHubOutlined,
+  Android as AndroidIcon,
+  ExpandMore as ExpandMoreIcon,
+  ChevronRight as ChevronRightIcon,
+  UnfoldMore as UnfoldMoreIcon,
+  UnfoldLess as UnfoldLessIcon,
+} from '@material-ui/icons';
 import usePlans from "../hooks/usePlans";
 import Typography from "@material-ui/core/Typography";
 import useVersion from "../hooks/useVersion";
@@ -186,6 +194,40 @@ const MainListItems = (props) => {
   const [showSchedules, setShowSchedules] = useState(false);
   const [showInternalChat, setShowInternalChat] = useState(false);
 
+  const [activeSection, setActiveSection] = useState(
+    () => localStorage.getItem("clezapp_sidebar_section") || "messages"
+  );
+  const [expandAllSections, setExpandAllSections] = useState(
+    () => localStorage.getItem("clezapp_sidebar_expand_all") === "true"
+  );
+
+  const isSectionOpen = (key) => expandAllSections || activeSection === key;
+
+  const handleToggleSection = (e, key) => {
+    e.stopPropagation();
+    if (expandAllSections) {
+      setExpandAllSections(false);
+      localStorage.setItem("clezapp_sidebar_expand_all", "false");
+      setActiveSection(key);
+      localStorage.setItem("clezapp_sidebar_section", key);
+      return;
+    }
+    const next = activeSection === key ? null : key;
+    setActiveSection(next);
+    localStorage.setItem("clezapp_sidebar_section", next || "");
+  };
+
+  const handleToggleExpandAll = (e) => {
+    e.stopPropagation();
+    const next = !expandAllSections;
+    setExpandAllSections(next);
+    localStorage.setItem("clezapp_sidebar_expand_all", next ? "true" : "false");
+    if (!next && !activeSection) {
+      setActiveSection("messages");
+      localStorage.setItem("clezapp_sidebar_section", "messages");
+    }
+  };
+
   const [invisible, setInvisible] = useState(true);
   const [pageNumber, setPageNumber] = useState(1);
   const [searchParam] = useState("");
@@ -328,6 +370,49 @@ const MainListItems = (props) => {
 
   return (
     <div onClick={drawerClose} className={classes.containerWithScroll}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: collapsed ? "center" : "space-between",
+          padding: collapsed ? "4px 0" : "4px 12px 6px 20px",
+          borderBottom: "1px solid rgba(0, 0, 0, 0.06)",
+          marginBottom: 4,
+        }}
+      >
+        {!collapsed && (
+          <Typography
+            variant="caption"
+            color="textSecondary"
+            onClick={handleToggleExpandAll}
+            style={{
+              fontWeight: 600,
+              cursor: "pointer",
+              userSelect: "none",
+            }}
+          >
+            {expandAllSections ? "Modo acordeón" : "Desplegar todos"}
+          </Typography>
+        )}
+        <Tooltip
+          title={expandAllSections ? "Modo acordeón (1 sección)" : "Desplegar todos los menús"}
+          placement={collapsed ? "right" : "bottom"}
+        >
+          <IconButton
+            size="small"
+            onClick={handleToggleExpandAll}
+            color={expandAllSections ? "primary" : "default"}
+            aria-label="Desplegar todos los menús"
+          >
+            {expandAllSections ? (
+              <UnfoldLessIcon fontSize="small" />
+            ) : (
+              <UnfoldMoreIcon fontSize="small" />
+            )}
+          </IconButton>
+        </Tooltip>
+      </div>
+
       <Can
         role={user.profile}
         perform={"drawer-service-items:view"}
@@ -336,17 +421,29 @@ const MainListItems = (props) => {
           <>
             <ListSubheader
               hidden={collapsed}
+              onClick={(e) => handleToggleSection(e, "messages")}
               style={{
                 position: "relative",
                 fontSize: "17px",
                 textAlign: "left",
-                paddingLeft: 20
+                paddingLeft: 20,
+                paddingRight: 12,
+                display: collapsed ? "none" : "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                cursor: "pointer",
+                userSelect: "none",
               }}
               inset
               color="inherit">
               <Typography variant="overline" style={{ fontWeight: 'normal' }}>  {i18n.t("mainDrawer.listItems.tickets")} </Typography>
+              {isSectionOpen("messages") ? (
+                <ExpandMoreIcon fontSize="small" style={{ opacity: 0.7 }} />
+              ) : (
+                <ChevronRightIcon fontSize="small" style={{ opacity: 0.7 }} />
+              )}
             </ListSubheader>
-            <>
+            <Collapse in={isSectionOpen("messages")} timeout="auto" unmountOnExit>
 
               <ListItemLink
                 to="/tickets"
@@ -404,7 +501,7 @@ const MainListItems = (props) => {
                 icon={<LocalOfferIcon style={{ height: "25px", width: "25px" }} />}
                 collapsed={collapsed}
               />
-            </>
+            </Collapse>
           </>
         )}
       />
@@ -416,32 +513,46 @@ const MainListItems = (props) => {
           <>
             <ListSubheader
               hidden={collapsed}
+              onClick={(e) => handleToggleSection(e, "dashboard")}
               style={{
                 position: "relative",
                 fontSize: "17px",
                 textAlign: "left",
-                paddingLeft: 20
+                paddingLeft: 20,
+                paddingRight: 12,
+                display: collapsed ? "none" : "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                cursor: "pointer",
+                userSelect: "none",
               }}
               inset
               color="inherit">
 
               <Typography variant="overline" style={{ fontWeight: 'normal' }}>  {i18n.t("mainDrawer.listItems.dashboard")} </Typography>
+              {isSectionOpen("dashboard") ? (
+                <ExpandMoreIcon fontSize="small" style={{ opacity: 0.7 }} />
+              ) : (
+                <ChevronRightIcon fontSize="small" style={{ opacity: 0.7 }} />
+              )}
             </ListSubheader>
+            <Collapse in={isSectionOpen("dashboard")} timeout="auto" unmountOnExit>
 
-            <ListItemLink
-              small
-              to="/"
-              primary="Dashboard"
-              icon={<TbLayoutDashboard style={{ height: "25px", width: "25px", color: "#FF5722" }} />}
-              collapsed={collapsed}
-            />
+              <ListItemLink
+                small
+                to="/"
+                primary="Dashboard"
+                icon={<TbLayoutDashboard style={{ height: "25px", width: "25px", color: "#FF5722" }} />}
+                collapsed={collapsed}
+              />
 
-            <ListItemLink
-              to="/reportes"
-              primary={i18n.t("Reportes")}
-              icon={<SearchIcon style={{ height: "25px", width: "25px", color: "#FF5722" }} />}
-              collapsed={collapsed}
-            />
+              <ListItemLink
+                to="/reportes"
+                primary={i18n.t("Reportes")}
+                icon={<SearchIcon style={{ height: "25px", width: "25px", color: "#FF5722" }} />}
+                collapsed={collapsed}
+              />
+            </Collapse>
 
           </>
         )}
@@ -456,141 +567,183 @@ const MainListItems = (props) => {
               <>
                 <ListSubheader
                   hidden={collapsed}
+                  onClick={(e) => handleToggleSection(e, "campaigns")}
                   style={{
                     position: "relative",
                     fontSize: "17px",
                     textAlign: "left",
-                    paddingLeft: 20
+                    paddingLeft: 20,
+                    paddingRight: 12,
+                    display: collapsed ? "none" : "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    cursor: "pointer",
+                    userSelect: "none",
                   }}
                   inset
                   color="inherit">
                   <Typography variant="overline" style={{ fontWeight: 'normal' }}>  {i18n.t("mainDrawer.listItems.campaigns")} </Typography>
+                  {isSectionOpen("campaigns") ? (
+                    <ExpandMoreIcon fontSize="small" style={{ opacity: 0.7 }} />
+                  ) : (
+                    <ChevronRightIcon fontSize="small" style={{ opacity: 0.7 }} />
+                  )}
                 </ListSubheader>
+                <Collapse in={isSectionOpen("campaigns")} timeout="auto" unmountOnExit>
 
-                <ListItemLink
-                  small
-                  to="/campaigns"
-                  primary={i18n.t("Campañas")}
-                  icon={<TbNews style={{ height: "25px", width: "25px", color: "#009688" }} />}
-                  collapsed={collapsed}
-                />
+                  <ListItemLink
+                    small
+                    to="/campaigns"
+                    primary={i18n.t("Campañas")}
+                    icon={<TbNews style={{ height: "25px", width: "25px", color: "#009688" }} />}
+                    collapsed={collapsed}
+                  />
 
-                <ListItemLink
-                  small
-                  to="/contact-lists"
-                  primary={i18n.t("Listas de Contactos")}
-                  icon={<TbPasswordUser style={{ height: "25px", width: "25px", color: "#009688" }} />}
-                  collapsed={collapsed}
-                />
+                  <ListItemLink
+                    small
+                    to="/contact-lists"
+                    primary={i18n.t("Listas de Contactos")}
+                    icon={<TbPasswordUser style={{ height: "25px", width: "25px", color: "#009688" }} />}
+                    collapsed={collapsed}
+                  />
 
 
-                <ListItemLink
-                  small
-                  to="/campaigns-config"
-                  primary={i18n.t("Configuraciones")}
-                  icon={<TbFileSettings style={{ height: "25px", width: "25px", color: "#009688" }} />}
-                  collapsed={collapsed}
-                />
+                  <ListItemLink
+                    small
+                    to="/campaigns-config"
+                    primary={i18n.t("Configuraciones")}
+                    icon={<TbFileSettings style={{ height: "25px", width: "25px", color: "#009688" }} />}
+                    collapsed={collapsed}
+                  />
+                </Collapse>
               </>
             )}
 
             <ListSubheader
               hidden={collapsed}
+              onClick={(e) => handleToggleSection(e, "admin")}
               style={{
                 position: "relative",
                 fontSize: "17px",
                 textAlign: "left",
-                paddingLeft: 20
+                paddingLeft: 20,
+                paddingRight: 12,
+                display: collapsed ? "none" : "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                cursor: "pointer",
+                userSelect: "none",
               }}
               inset
               color="inherit">
               <Typography variant="overline" style={{ fontWeight: 'normal' }}>  {i18n.t("mainDrawer.listItems.administration")} </Typography>
+              {isSectionOpen("admin") ? (
+                <ExpandMoreIcon fontSize="small" style={{ opacity: 0.7 }} />
+              ) : (
+                <ChevronRightIcon fontSize="small" style={{ opacity: 0.7 }} />
+              )}
             </ListSubheader>
+            <Collapse in={isSectionOpen("admin")} timeout="auto" unmountOnExit>
 
-            {user.super && (
+              {user.super && (
+                <ListItemLink
+                  to="/announcements"
+                  primary={i18n.t("mainDrawer.listItems.annoucements")}
+                  icon={<AnnouncementIcon />}
+                  collapsed={collapsed}
+                />
+              )}
               <ListItemLink
-                to="/announcements"
-                primary={i18n.t("mainDrawer.listItems.annoucements")}
-                icon={<AnnouncementIcon />}
+                to="/connections"
+                primary={i18n.t("mainDrawer.listItems.connections")}
+                icon={
+                  <Badge badgeContent={connectionWarning ? "!" : 0} color="error">
+                    <SyncAltIcon />
+                  </Badge>
+                }
                 collapsed={collapsed}
               />
-            )}
-            <ListItemLink
-              to="/connections"
-              primary={i18n.t("mainDrawer.listItems.connections")}
-              icon={
-                <Badge badgeContent={connectionWarning ? "!" : 0} color="error">
-                  <SyncAltIcon />
-                </Badge>
-              }
-              collapsed={collapsed}
-            />
-            {/*             <ListItemLink
-              to="/files"
-              primary={i18n.t("mainDrawer.listItems.files")}
-              icon={<AttachFile />}
-              collapsed={collapsed}
-            /> */}
-            {showIntegrations && (
-              <ListItemLink
-                to="/queue-integration"
-                primary={i18n.t("mainDrawer.listItems.queueIntegration")}
-                icon={<DeviceHubOutlined />}
+              {/*             <ListItemLink
+                to="/files"
+                primary={i18n.t("mainDrawer.listItems.files")}
+                icon={<AttachFile />}
                 collapsed={collapsed}
-              />
-            )}
-            <ListItemLink
-              to="/prompts"
-              primary="Agente IA (Prompts)"
-              icon={<AndroidIcon />}
-              collapsed={collapsed}
-            />
-            <ListItemLink
-              to="/users"
-              primary={i18n.t("mainDrawer.listItems.users")}
-              icon={<PeopleAltOutlinedIcon />}
-              collapsed={collapsed}
-            />
-            <ListItemLink
-              to="/queues"
-              primary={i18n.t("mainDrawer.listItems.queues")}
-              icon={<AccountTreeOutlinedIcon />}
-              collapsed={collapsed}
-            />
-            {/*             <ListItemLink
-                to="/financeiro"
-                primary={i18n.t("mainDrawer.listItems.financeiro")}
-                icon={<LocalAtmIcon />}
               /> */}
-
-            <ListItemLink
-              to="/settings"
-              primary={i18n.t("mainDrawer.listItems.settings")}
-              icon={<SettingsOutlinedIcon />}
-              collapsed={collapsed}
-            />
-
-            {user.super && (
-              <ListSubheader
-                hidden={collapsed}
-                style={{
-                  position: "relative",
-                  fontSize: "17px",
-                  textAlign: "left",
-                  paddingLeft: 20
-                }}
-                inset
-                color="inherit">
-                <Typography variant="overline" style={{ fontWeight: 'normal' }}>  {i18n.t("Sistema")} </Typography>
-              </ListSubheader>
-            )}
-            {user.super && (
+              {showIntegrations && (
+                <ListItemLink
+                  to="/queue-integration"
+                  primary={i18n.t("mainDrawer.listItems.queueIntegration")}
+                  icon={<DeviceHubOutlined />}
+                  collapsed={collapsed}
+                />
+              )}
               <ListItemLink
-                to="/LogLauncher"
-                primary={i18n.t("mainDrawer.listItems.LogLauncher")}
-                icon={<AutorenewIcon />}
+                to="/prompts"
+                primary="Agente IA (Prompts)"
+                icon={<AndroidIcon />}
                 collapsed={collapsed}
               />
+              <ListItemLink
+                to="/users"
+                primary={i18n.t("mainDrawer.listItems.users")}
+                icon={<PeopleAltOutlinedIcon />}
+                collapsed={collapsed}
+              />
+              <ListItemLink
+                to="/queues"
+                primary={i18n.t("mainDrawer.listItems.queues")}
+                icon={<AccountTreeOutlinedIcon />}
+                collapsed={collapsed}
+              />
+              {/*             <ListItemLink
+                  to="/financeiro"
+                  primary={i18n.t("mainDrawer.listItems.financeiro")}
+                  icon={<LocalAtmIcon />}
+                /> */}
+
+              <ListItemLink
+                to="/settings"
+                primary={i18n.t("mainDrawer.listItems.settings")}
+                icon={<SettingsOutlinedIcon />}
+                collapsed={collapsed}
+              />
+            </Collapse>
+
+            {user.super && (
+              <>
+                <ListSubheader
+                  hidden={collapsed}
+                  onClick={(e) => handleToggleSection(e, "system")}
+                  style={{
+                    position: "relative",
+                    fontSize: "17px",
+                    textAlign: "left",
+                    paddingLeft: 20,
+                    paddingRight: 12,
+                    display: collapsed ? "none" : "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    cursor: "pointer",
+                    userSelect: "none",
+                  }}
+                  inset
+                  color="inherit">
+                  <Typography variant="overline" style={{ fontWeight: 'normal' }}>  {i18n.t("Sistema")} </Typography>
+                  {isSectionOpen("system") ? (
+                    <ExpandMoreIcon fontSize="small" style={{ opacity: 0.7 }} />
+                  ) : (
+                    <ChevronRightIcon fontSize="small" style={{ opacity: 0.7 }} />
+                  )}
+                </ListSubheader>
+                <Collapse in={isSectionOpen("system")} timeout="auto" unmountOnExit>
+                  <ListItemLink
+                    to="/LogLauncher"
+                    primary={i18n.t("mainDrawer.listItems.LogLauncher")}
+                    icon={<AutorenewIcon />}
+                    collapsed={collapsed}
+                  />
+                </Collapse>
+              </>
             )}
 
 
