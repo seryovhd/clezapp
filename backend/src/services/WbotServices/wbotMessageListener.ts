@@ -3898,6 +3898,47 @@ const handleMessage = async (
       !ticket.queue &&
       !ticket.isGroup &&
       !msg.key.fromMe &&
+      (contact.disableBot || ticket.contact?.disableBot)
+    ) {
+      const noBotQueueSetting = await Setting.findOne({
+        where: { key: "noBotQueueId", companyId }
+      });
+      const noBotQueueId = Number(noBotQueueSetting?.value);
+      if (Number.isInteger(noBotQueueId) && noBotQueueId > 0) {
+        const targetQueue = await Queue.findOne({
+          where: { id: noBotQueueId, companyId }
+        });
+        if (targetQueue) {
+          await ticket.update({
+            queueId: targetQueue.id,
+            chatbot: false,
+            useIntegration: false,
+            promptId: null,
+            integrationId: null
+          });
+          await ticket.reload({
+            include: [
+              { model: Queue, as: "queue" },
+              { model: Contact, as: "contact" },
+              { model: User, as: "user" },
+              { model: Whatsapp, as: "whatsapp" }
+            ]
+          });
+          const io = getIO();
+          io.to(`company-${companyId}-${ticket.status}`)
+            .to(`queue-${targetQueue.id}-${ticket.status}`)
+            .emit(`company-${companyId}-ticket`, {
+              action: "update",
+              ticket
+            });
+        }
+      }
+    }
+
+    if (
+      !ticket.queue &&
+      !ticket.isGroup &&
+      !msg.key.fromMe &&
       !ticket.userId &&
       whatsapp.queues.length >= 1 &&
       !ticket.useIntegration

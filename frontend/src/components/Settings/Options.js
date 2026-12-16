@@ -139,6 +139,9 @@ export default function Options(props) {
     const [loadingTicketTagsMode, setLoadingTicketTagsMode] = useState(false);
     const [showQuickTagFilterBar, setShowQuickTagFilterBar] = useState("enabled");
     const [loadingShowQuickTagFilterBar, setLoadingShowQuickTagFilterBar] = useState(false);
+    const [noBotQueueId, setNoBotQueueId] = useState("");
+    const [loadingNoBotQueueId, setLoadingNoBotQueueId] = useState(false);
+    const [availableQueues, setAvailableQueues] = useState([]);
 
     const [ipixcType, setIpIxcType] = useState("");
     const [loadingIpIxcType, setLoadingIpIxcType] = useState(false);
@@ -264,6 +267,15 @@ export default function Options(props) {
                 setShowQuickTagFilterBar(showQuickTagFilterBarSetting.value);
                 localStorage.setItem("showQuickTagFilterBar", showQuickTagFilterBarSetting.value);
             }
+            const noBotQueueSetting = settings.find((s) => s.key === "noBotQueueId");
+            if (noBotQueueSetting) {
+                setNoBotQueueId(noBotQueueSetting.value || "");
+            }
+            api.get("/queue")
+                .then(({ data }) => {
+                    if (Array.isArray(data)) setAvailableQueues(data);
+                })
+                .catch(() => {});
             {
                 /*Whaticket SaaS SAUDAÇÃO*/
             }
@@ -474,6 +486,17 @@ export default function Options(props) {
         window.dispatchEvent(new Event("settings-update"));
         toast.success("Operación actualizada con éxito.");
         setLoadingShowTicketWaitTime(false);
+    }
+
+    async function handleNoBotQueueId(value) {
+        setNoBotQueueId(value);
+        setLoadingNoBotQueueId(true);
+        await update({
+            key: "noBotQueueId",
+            value: String(value || ""),
+        });
+        toast.success("Operación actualizada con éxito.");
+        setLoadingNoBotQueueId(false);
     }
 
     async function handleHideConnectionTag(value) {
@@ -948,141 +971,185 @@ export default function Options(props) {
                     </FormControl>
                 </Grid>
                 {/* PARCHE 1.3.1 - RECORDAR AGENTE FIN */}
-                {/* ETIQUETA ÚLTIMA INTERACCIÓN EN TICKETS */}
-                <Grid xs={12} sm={12} md={12} item>
-                    <FormControl className={classes.selectContainer}>
-                        <InputLabel id="showTicketWaitTime-label">
-                            Etiqueta última interacción en tickets
-                        </InputLabel>
-                        <Select
-                            labelId="showTicketWaitTime-label"
-                            value={showTicketWaitTime}
-                            onChange={async (e) => {
-                                handleShowTicketWaitTime(e.target.value);
-                            }}
-                        >
-                            <MenuItem value="enabled">Visible</MenuItem>
-                            <MenuItem value="disabled">Ocultar</MenuItem>
-                        </Select>
-                        <FormHelperText>{loadingShowTicketWaitTime && "Actualizando..."}</FormHelperText>
-                    </FormControl>
-                </Grid>
-                {/* MODO DE RESPUESTAS RÁPIDAS (QUICK MESSAGES) */}
-                <Grid xs={12} sm={12} md={12} item>
-                    <FormControl className={classes.selectContainer}>
-                        <InputLabel id="quickMessagesMode-label">
-                            Modo de Respuestas Rápidas (Chat)
-                        </InputLabel>
-                        <Select
-                            labelId="quickMessagesMode-label"
-                            value={quickMessagesMode}
-                            onChange={async (e) => {
-                                handleQuickMessagesMode(e.target.value);
-                            }}
-                        >
-                            <MenuItem value={"both"}>Ambos (Flotante al escribir "/" y Carrusel de botones)</MenuItem>
-                            <MenuItem value={"floating"}>WhatsApp Web (Solo Flotante al escribir "/")</MenuItem>
-                            <MenuItem value={"carousel"}>Carrusel Tradicional (Solo botones superiores)</MenuItem>
-                        </Select>
-                        <FormHelperText>{loadingQuickMessagesMode && "Actualizando..."}</FormHelperText>
-                    </FormControl>
-                </Grid>
-                {/* OCULTAR ETIQUETA TIPO DE CONEXIÓN */}
-                <Grid xs={12} sm={12} md={4} item>
-                    <FormControl className={classes.selectContainer}>
-                        <InputLabel id="hideConnectionTag-label">
-                            Etiqueta Tipo de Conexión
-                        </InputLabel>
-                        <Select
-                            labelId="hideConnectionTag-label"
-                            value={hideConnectionTag}
-                            onChange={async (e) => {
-                                handleHideConnectionTag(e.target.value);
-                            }}
-                        >
-                            <MenuItem value="disabled">Visible</MenuItem>
-                            <MenuItem value="enabled">Ocultar</MenuItem>
-                        </Select>
-                        <FormHelperText>{loadingHideConnectionTag && "Actualizando..."}</FormHelperText>
-                    </FormControl>
-                </Grid>
-                {/* OCULTAR ETIQUETA NOMBRE DE AGENTE */}
-                <Grid xs={12} sm={12} md={4} item>
-                    <FormControl className={classes.selectContainer}>
-                        <InputLabel id="hideAgentTag-label">
-                            Etiqueta Nombre de Agente
-                        </InputLabel>
-                        <Select
-                            labelId="hideAgentTag-label"
-                            value={hideAgentTag}
-                            onChange={async (e) => {
-                                handleHideAgentTag(e.target.value);
-                            }}
-                        >
-                            <MenuItem value="disabled">Visible</MenuItem>
-                            <MenuItem value="enabled">Ocultar</MenuItem>
-                        </Select>
-                        <FormHelperText>{loadingHideAgentTag && "Actualizando..."}</FormHelperText>
-                    </FormControl>
-                </Grid>
-                {/* OCULTAR ETIQUETAS / TAGS (TABLA TAGS) */}
-                <Grid xs={12} sm={12} md={4} item>
-                    <FormControl className={classes.selectContainer}>
-                        <InputLabel id="hideTicketTags-label">
-                            Etiquetas / Tags de Clasificación
-                        </InputLabel>
-                        <Select
-                            labelId="hideTicketTags-label"
-                            value={hideTicketTags}
-                            onChange={async (e) => {
-                                handleHideTicketTags(e.target.value);
-                            }}
-                        >
-                            <MenuItem value="disabled">Visible</MenuItem>
-                            <MenuItem value="enabled">Ocultar</MenuItem>
-                        </Select>
-                        <FormHelperText>{loadingHideTicketTags && "Actualizando..."}</FormHelperText>
-                    </FormControl>
-                </Grid>
-                {/* MODO DE SELECTOR DE ETIQUETAS EN TICKET */}
-                <Grid xs={12} sm={12} md={4} item>
-                    <FormControl className={classes.selectContainer}>
-                        <InputLabel id="ticketTagsMode-label">
-                            Selector de Etiquetas en Ticket
-                        </InputLabel>
-                        <Select
-                            labelId="ticketTagsMode-label"
-                            value={ticketTagsMode}
-                            onChange={async (e) => {
-                                handleTicketTagsMode(e.target.value);
-                            }}
-                        >
-                            <MenuItem value="classic">Versión actual (Barra inferior)</MenuItem>
-                            <MenuItem value="dropdown">Lista desplegable (Estilo WhatsApp)</MenuItem>
-                            <MenuItem value="both">Ambas a la vez</MenuItem>
-                        </Select>
-                        <FormHelperText>{loadingTicketTagsMode && "Actualizando..."}</FormHelperText>
-                    </FormControl>
-                </Grid>
-                {/* BARRA HORIZONTAL DE FILTRO RÁPIDO DE ETIQUETAS EN TICKETS */}
-                <Grid xs={12} sm={12} md={4} item>
-                    <FormControl className={classes.selectContainer}>
-                        <InputLabel id="showQuickTagFilterBar-label">
-                            Barra Horizontal de Etiquetas (/tickets)
-                        </InputLabel>
-                        <Select
-                            labelId="showQuickTagFilterBar-label"
-                            value={showQuickTagFilterBar}
-                            onChange={async (e) => {
-                                handleShowQuickTagFilterBar(e.target.value);
-                            }}
-                        >
-                            <MenuItem value="enabled">Activada</MenuItem>
-                            <MenuItem value="disabled">Desactivada</MenuItem>
-                        </Select>
-                        <FormHelperText>{loadingShowQuickTagFilterBar && "Actualizando..."}</FormHelperText>
-                    </FormControl>
-                </Grid>
+            </Grid>
+
+            {/* SECCIÓN CONFIGURACIÓN DE CHATS */}
+            <Grid spacing={3} container>
+                <Tabs
+                    value={0}
+                    indicatorColor="primary"
+                    textColor="primary"
+                    scrollButtons="on"
+                    variant="scrollable"
+                    className={classes.tab}
+                    style={{ marginBottom: 20, marginTop: 20 }}
+                >
+                    <Tab label="Configuración de Chats" />
+                </Tabs>
+            </Grid>
+
+            <Grid spacing={3} container>
+                    {/* ETIQUETA ÚLTIMA INTERACCIÓN EN TICKETS */}
+                    <Grid xs={12} sm={6} md={4} item>
+                        <FormControl className={classes.selectContainer}>
+                            <InputLabel id="showTicketWaitTime-label">
+                                Etiqueta última interacción en tickets
+                            </InputLabel>
+                            <Select
+                                labelId="showTicketWaitTime-label"
+                                value={showTicketWaitTime}
+                                onChange={async (e) => {
+                                    handleShowTicketWaitTime(e.target.value);
+                                }}
+                            >
+                                <MenuItem value="enabled">Visible</MenuItem>
+                                <MenuItem value="disabled">Ocultar</MenuItem>
+                            </Select>
+                            <FormHelperText>{loadingShowTicketWaitTime && "Actualizando..."}</FormHelperText>
+                        </FormControl>
+                    </Grid>
+                    {/* OCULTAR ETIQUETA TIPO DE CONEXIÓN */}
+                    <Grid xs={12} sm={6} md={4} item>
+                        <FormControl className={classes.selectContainer}>
+                            <InputLabel id="hideConnectionTag-label">
+                                Etiqueta Tipo de Conexión
+                            </InputLabel>
+                            <Select
+                                labelId="hideConnectionTag-label"
+                                value={hideConnectionTag}
+                                onChange={async (e) => {
+                                    handleHideConnectionTag(e.target.value);
+                                }}
+                            >
+                                <MenuItem value="disabled">Visible</MenuItem>
+                                <MenuItem value="enabled">Ocultar</MenuItem>
+                            </Select>
+                            <FormHelperText>{loadingHideConnectionTag && "Actualizando..."}</FormHelperText>
+                        </FormControl>
+                    </Grid>
+                    {/* OCULTAR ETIQUETA NOMBRE DE AGENTE */}
+                    <Grid xs={12} sm={6} md={4} item>
+                        <FormControl className={classes.selectContainer}>
+                            <InputLabel id="hideAgentTag-label">
+                                Etiqueta Nombre de Agente
+                            </InputLabel>
+                            <Select
+                                labelId="hideAgentTag-label"
+                                value={hideAgentTag}
+                                onChange={async (e) => {
+                                    handleHideAgentTag(e.target.value);
+                                }}
+                            >
+                                <MenuItem value="disabled">Visible</MenuItem>
+                                <MenuItem value="enabled">Ocultar</MenuItem>
+                            </Select>
+                            <FormHelperText>{loadingHideAgentTag && "Actualizando..."}</FormHelperText>
+                        </FormControl>
+                    </Grid>
+                    {/* OCULTAR ETIQUETAS / TAGS (TABLA TAGS) */}
+                    <Grid xs={12} sm={6} md={4} item>
+                        <FormControl className={classes.selectContainer}>
+                            <InputLabel id="hideTicketTags-label">
+                                Etiquetas / Tags de Clasificación
+                            </InputLabel>
+                            <Select
+                                labelId="hideTicketTags-label"
+                                value={hideTicketTags}
+                                onChange={async (e) => {
+                                    handleHideTicketTags(e.target.value);
+                                }}
+                            >
+                                <MenuItem value="disabled">Visible</MenuItem>
+                                <MenuItem value="enabled">Ocultar</MenuItem>
+                            </Select>
+                            <FormHelperText>{loadingHideTicketTags && "Actualizando..."}</FormHelperText>
+                        </FormControl>
+                    </Grid>
+                    {/* BARRA HORIZONTAL DE FILTRO RÁPIDO DE ETIQUETAS EN TICKETS */}
+                    <Grid xs={12} sm={6} md={4} item>
+                        <FormControl className={classes.selectContainer}>
+                            <InputLabel id="showQuickTagFilterBar-label">
+                                Barra Horizontal de Etiquetas (/tickets)
+                            </InputLabel>
+                            <Select
+                                labelId="showQuickTagFilterBar-label"
+                                value={showQuickTagFilterBar}
+                                onChange={async (e) => {
+                                    handleShowQuickTagFilterBar(e.target.value);
+                                }}
+                            >
+                                <MenuItem value="enabled">Visible</MenuItem>
+                                <MenuItem value="disabled">Oculto</MenuItem>
+                            </Select>
+                            <FormHelperText>{loadingShowQuickTagFilterBar && "Actualizando..."}</FormHelperText>
+                        </FormControl>
+                    </Grid>
+                    {/* FILA AUTOMÁTICA PARA CONTACTOS NO-BOT */}
+                    <Grid xs={12} sm={6} md={4} item>
+                        <FormControl className={classes.selectContainer}>
+                            <InputLabel id="noBotQueueId-label" shrink>
+                                Fila automática para contactos NO-BOT (Chatbot deshabilitado)
+                            </InputLabel>
+                            <Select
+                                labelId="noBotQueueId-label"
+                                displayEmpty
+                                value={noBotQueueId}
+                                onChange={async (e) => {
+                                    handleNoBotQueueId(e.target.value);
+                                }}
+                            >
+                                <MenuItem value="">
+                                    <em>Ninguna (Sin fila automática)</em>
+                                </MenuItem>
+                                {availableQueues.map((q) => (
+                                    <MenuItem key={q.id} value={String(q.id)}>
+                                        {q.name}
+                                    </MenuItem>
+                                ))}
+                            </Select>
+                            <FormHelperText>{loadingNoBotQueueId && "Actualizando..."}</FormHelperText>
+                        </FormControl>
+                    </Grid>
+                    {/* MODO DE RESPUESTAS RÁPIDAS (QUICK MESSAGES) */}
+                    <Grid xs={12} sm={6} md={6} item>
+                        <FormControl className={classes.selectContainer}>
+                            <InputLabel id="quickMessagesMode-label">
+                                Modo de Respuestas Rápidas (Chat)
+                            </InputLabel>
+                            <Select
+                                labelId="quickMessagesMode-label"
+                                value={quickMessagesMode}
+                                onChange={async (e) => {
+                                    handleQuickMessagesMode(e.target.value);
+                                }}
+                            >
+                                <MenuItem value={"both"}>Ambos (Flotante al escribir "/" y Carrusel de botones)</MenuItem>
+                                <MenuItem value={"floating"}>WhatsApp Web (Solo Flotante al escribir "/")</MenuItem>
+                                <MenuItem value={"carousel"}>Carrusel Tradicional (Solo botones superiores)</MenuItem>
+                            </Select>
+                            <FormHelperText>{loadingQuickMessagesMode && "Actualizando..."}</FormHelperText>
+                        </FormControl>
+                    </Grid>
+                    {/* MODO DE SELECTOR DE ETIQUETAS EN TICKET */}
+                    <Grid xs={12} sm={6} md={6} item>
+                        <FormControl className={classes.selectContainer}>
+                            <InputLabel id="ticketTagsMode-label">
+                                Selector de Etiquetas en Ticket
+                            </InputLabel>
+                            <Select
+                                labelId="ticketTagsMode-label"
+                                value={ticketTagsMode}
+                                onChange={async (e) => {
+                                    handleTicketTagsMode(e.target.value);
+                                }}
+                            >
+                                <MenuItem value="classic">Versión actual (Barra inferior)</MenuItem>
+                                <MenuItem value="dropdown">Lista desplegable (Estilo WhatsApp)</MenuItem>
+                                <MenuItem value="both">Ambas a la vez</MenuItem>
+                            </Select>
+                            <FormHelperText>{loadingTicketTagsMode && "Actualizando..."}</FormHelperText>
+                        </FormControl>
+                    </Grid>
             </Grid>
 
             <OnlyForSuperUser
