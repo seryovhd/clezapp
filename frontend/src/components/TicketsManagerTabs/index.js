@@ -179,6 +179,20 @@ const useStyles = makeStyles((theme) => ({
       color: theme.palette.text.primary,
     },
   },
+  headerIconBtnActive: {
+    color: "#00a884",
+    backgroundColor:
+      theme.palette.type === "dark"
+        ? "rgba(0, 168, 132, 0.16)"
+        : "rgba(0, 168, 132, 0.1)",
+    "&:hover": {
+      color: "#00a884",
+      backgroundColor:
+        theme.palette.type === "dark"
+          ? "rgba(0, 168, 132, 0.24)"
+          : "rgba(0, 168, 132, 0.16)",
+    },
+  },
   pillsRow: {
     display: "flex",
     alignItems: "center",
@@ -235,6 +249,10 @@ const useStyles = makeStyles((theme) => ({
     fontSize: "0.7rem",
     fontWeight: 700,
     lineHeight: 1,
+  },
+  pillBadgePending: {
+    backgroundColor: "#ef4444",
+    color: "#ffffff",
   },
   filterPopoverPaper: {
     width: 290,
@@ -462,6 +480,9 @@ const TicketsManagerTabs = () => {
   );
   const [compactTabs, setCompactTabs] = useState(
     () => localStorage.getItem("clezapp_compact_tabs") === "true"
+  );
+  const [showOnlyUnread, setShowOnlyUnread] = useState(
+    () => localStorage.getItem("clezapp_show_only_unread") === "true"
   );
 
   // Filtros rápidos horizontales independientes por pestaña
@@ -1013,6 +1034,24 @@ const TicketsManagerTabs = () => {
             )}
           </div>
 
+          <Tooltip title={showOnlyUnread ? "Mostrar No Leídos (Activo)" : "Mostrar No Leídos"}>
+            <IconButton
+              size="small"
+              className={`${classes.headerIconBtn} ${showOnlyUnread ? classes.headerIconBtnActive : ""}`}
+              onClick={() => {
+                const next = !showOnlyUnread;
+                setShowOnlyUnread(next);
+                localStorage.setItem("clezapp_show_only_unread", next ? "true" : "false");
+              }}
+              aria-label="Mostrar No Leídos"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2v-4.5c-.62.32-1.29.5-2 .5V16H5.17L4 17.17V4h9.5c0-.71.18-1.38.5-2H20z" />
+                <circle cx="19" cy="5" r="3" />
+              </svg>
+            </IconButton>
+          </Tooltip>
+
           <Tooltip title="Filtros (Etiquetas, Departamentos, Conexiones)">
             <IconButton
               size="small"
@@ -1053,7 +1092,15 @@ const TicketsManagerTabs = () => {
               >
                 {pill.icon}
                 {!compactTabs && <span>{pill.label}</span>}
-                {pill.count > 0 && <span className={classes.pillBadge}>{pill.count}</span>}
+                {pill.count > 0 && (
+                  <span
+                    className={`${classes.pillBadge} ${
+                      pill.key === "pending" ? classes.pillBadgePending : ""
+                    }`}
+                  >
+                    {pill.count}
+                  </span>
+                )}
               </div>
             );
             return compactTabs ? (
@@ -1544,7 +1591,15 @@ const TicketsManagerTabs = () => {
           >
             <ListItemIcon style={{ minWidth: 32 }}>{pill.icon}</ListItemIcon>
             <span style={{ flex: 1, marginRight: 10 }}>{pill.label}</span>
-            {pill.count > 0 && <span className={classes.pillBadge}>{pill.count}</span>}
+            {pill.count > 0 && (
+              <span
+                className={`${classes.pillBadge} ${
+                  pill.key === "pending" ? classes.pillBadgePending : ""
+                }`}
+              >
+                {pill.count}
+              </span>
+            )}
           </MenuItem>
         ))}
       </Menu>
@@ -1718,7 +1773,7 @@ const TicketsManagerTabs = () => {
           users={isAdmin ? selectedUserIds : undefined}
           searchParam={debouncedSearch}
           tags={buildCombinedTags("open")}
-          withUnreadMessages={getQuickFilterForTab("open") === "unread"}
+          withUnreadMessages={showOnlyUnread || getQuickFilterForTab("open") === "unread"}
           updateCount={setOpenCount}
           enableSelection={true}
           style={applyPanelStyle("open")}
@@ -1733,7 +1788,7 @@ const TicketsManagerTabs = () => {
           users={isAdmin ? selectedUserIds : undefined}
           searchParam={debouncedSearch}
           tags={buildCombinedTags("pending")}
-          withUnreadMessages={getQuickFilterForTab("pending") === "unread"}
+          withUnreadMessages={showOnlyUnread || getQuickFilterForTab("pending") === "unread"}
           updateCount={setPendingCount}
           style={applyPanelStyle("pending")}
         />
@@ -1804,7 +1859,7 @@ const TicketsManagerTabs = () => {
             users={isAdmin ? selectedUserIds : undefined}
             searchParam={debouncedSearch}
             tags={buildCombinedTags("all")}
-            withUnreadMessages={getQuickFilterForTab("all") === "unread"}
+            withUnreadMessages={showOnlyUnread || getQuickFilterForTab("all") === "unread"}
             style={applyPanelStyle("all")}
           />
         )}
