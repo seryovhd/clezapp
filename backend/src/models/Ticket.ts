@@ -48,6 +48,13 @@ class Ticket extends Model<Ticket> {
   @Column
   isGroup: boolean;
 
+  @Default(false)
+  @Column
+  isPinned: boolean;
+
+  @Column
+  pinnedAt: Date;
+
   @CreatedAt
   createdAt: Date;
 

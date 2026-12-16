@@ -1,8 +1,16 @@
 import React, { useState, useEffect, useContext, useRef, useMemo } from "react";
 import { unstable_batchedUpdates } from "react-dom";
+import { useHistory } from "react-router-dom";
 import { makeStyles } from "@material-ui/core/styles";
 import List from "@material-ui/core/List";
 import Paper from "@material-ui/core/Paper";
+import Button from "@material-ui/core/Button";
+import IconButton from "@material-ui/core/IconButton";
+import Typography from "@material-ui/core/Typography";
+import CheckCircleIcon from "@material-ui/icons/CheckCircle";
+import CloseIcon from "@material-ui/icons/Close";
+import TransferTicketModal from "../TransferTicketModalCustom";
+import toastError from "../../errors/toastError";
 import TicketListItem from "../TicketListItemCustom";
 import TicketsListSkeleton from "../TicketsListSkeleton";
 import api from "../../services/api";
@@ -50,6 +58,56 @@ const useStyles = makeStyles((theme) => ({
     alignItems: "center",
     justifyContent: "center",
   },
+  selectionBarWrapper: {
+    padding: "6px 8px 4px 8px",
+    borderBottom: theme.palette.type === "dark" ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(0,0,0,0.08)",
+    backgroundColor: theme.palette.background.paper,
+    flexShrink: 0,
+  },
+  selectionBar: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 6,
+    padding: "6px 10px",
+    borderRadius: 12,
+    border: theme.palette.type === "dark" ? "1px solid rgba(255,255,255,0.14)" : "1px solid rgba(0,0,0,0.14)",
+    backgroundColor: theme.palette.type === "dark" ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.02)",
+    flexWrap: "wrap",
+  },
+  selectionCountBox: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    fontSize: "0.82rem",
+    fontWeight: 600,
+    color: theme.palette.primary.main,
+  },
+  selectionActions: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+  },
+  selectionBtn: {
+    textTransform: "none",
+    borderRadius: 16,
+    fontSize: "0.75rem",
+    fontWeight: 600,
+    padding: "2px 10px",
+    minWidth: 0,
+  },
+  selectAllLink: {
+    display: "inline-block",
+    marginTop: 4,
+    marginLeft: 4,
+    fontSize: "0.75rem",
+    color: theme.palette.primary.main,
+    cursor: "pointer",
+    textDecoration: "underline",
+    background: "none",
+    border: "none",
+    padding: 0,
+  },
 }));
 
 const TicketsListCustom = (props) => {
@@ -63,14 +121,20 @@ const TicketsListCustom = (props) => {
     tags,
     users,
     dateRange,
-    withUnreadMessages = false
+    withUnreadMessages = false,
+    enableSelection = false
   } = props;
 
   const classes = useStyles();
+  const history = useHistory();
   const [pageNumber, setPageNumber] = useState(1);
   const [ticketsList, setTicketsList] = useState([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedTicketIds, setSelectedTicketIds] = useState([]);
+  const [bulkTransferOpen, setBulkTransferOpen] = useState(false);
+  const [bulkLoading, setBulkLoading] = useState(false);
   const { user } = useContext(AuthContext);
   const socketManager = useContext(SocketContext);
   const socketReloadTimer = useRef(null);
@@ -351,13 +415,67 @@ const TicketsListCustom = (props) => {
     };
   }, [status, socketManager, showAll, searchParam]);
 
-  // Filtrado memoizado de tickets que no son de grupo
+  // Filtrado memoizado de tickets que no son de grupo, manteniendo fijados primero
   const nonGroupTickets = useMemo(() => {
-    return ticketsList.filter(ticket => {
-      const isGroupTicket = ticket.isGroup === true || ticket.isGroup === 'true';
-      return !isGroupTicket;
-    });
+    return ticketsList
+      .filter(ticket => {
+        const isGroupTicket = ticket.isGroup === true || ticket.isGroup === 'true';
+        return !isGroupTicket;
+      })
+      .sort((a, b) => {
+        const aPinned = a.isPinned ? 1 : 0;
+        const bPinned = b.isPinned ? 1 : 0;
+        if (aPinned !== bPinned) return bPinned - aPinned;
+        if (aPinned && bPinned) {
+          return new Date(b.pinnedAt || 0) - new Date(a.pinnedAt || 0);
+        }
+        return 0;
+      });
   }, [ticketsList]);
+
+  const selectedSet = useMemo(() => new Set(selectedTicketIds), [selectedTicketIds]);
+
+  const handleEnterSelectionMode = (initialId) => {
+    setSelectionMode(true);
+    if (initialId) {
+      setSelectedTicketIds((prev) => (prev.includes(initialId) ? prev : [...prev, initialId]));
+    }
+  };
+
+  const handleToggleSelect = (id) => {
+    setSelectedTicketIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleExitSelectionMode = () => {
+    setSelectionMode(false);
+    setSelectedTicketIds([]);
+  };
+
+  const handleToggleSelectAllPage = () => {
+    const visibleIds = nonGroupTickets.map((t) => t.id);
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedSet.has(id));
+    if (allSelected) {
+      setSelectedTicketIds([]);
+    } else {
+      setSelectedTicketIds(visibleIds);
+    }
+  };
+
+  const handleBulkResolve = async () => {
+    if (selectedTicketIds.length === 0 || bulkLoading) return;
+    setBulkLoading(true);
+    try {
+      await api.post("/tickets/bulk-resolve", { ticketIds: selectedTicketIds });
+      handleExitSelectionMode();
+      history.push("/tickets/");
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setBulkLoading(false);
+    }
+  };
 
   // ACTUALIZAR CONTADOR EXCLUYENDO TICKETS DE GRUPO
   useEffect(() => {
@@ -383,6 +501,71 @@ const TicketsListCustom = (props) => {
 
   return (
     <Paper className={classes.ticketsListWrapper} style={style}>
+      <TransferTicketModal
+        modalOpen={bulkTransferOpen}
+        onClose={() => setBulkTransferOpen(false)}
+        ticketIds={selectedTicketIds}
+        onBulkSuccess={() => {
+          handleExitSelectionMode();
+          history.push("/tickets/");
+        }}
+      />
+
+      {enableSelection && selectionMode && (
+        <div className={classes.selectionBarWrapper}>
+          <div className={classes.selectionBar}>
+            <div className={classes.selectionCountBox}>
+              <CheckCircleIcon style={{ fontSize: 18 }} />
+              <Typography component="span" style={{ fontSize: "0.82rem", fontWeight: 600 }}>
+                {selectedTicketIds.length}{" "}
+                {selectedTicketIds.length === 1 ? "seleccionado" : "seleccionados"}
+              </Typography>
+            </div>
+            <div className={classes.selectionActions}>
+              <Button
+                size="small"
+                variant="contained"
+                color="primary"
+                disabled={selectedTicketIds.length === 0 || bulkLoading}
+                onClick={handleBulkResolve}
+                className={classes.selectionBtn}
+              >
+                Resolver
+              </Button>
+              <Button
+                size="small"
+                variant="outlined"
+                color="primary"
+                disabled={selectedTicketIds.length === 0 || bulkLoading}
+                onClick={() => setBulkTransferOpen(true)}
+                className={classes.selectionBtn}
+              >
+                Transferir
+              </Button>
+              <IconButton
+                size="small"
+                onClick={handleExitSelectionMode}
+                aria-label="Cancelar selección"
+                style={{ padding: 3 }}
+              >
+                <CloseIcon style={{ fontSize: 17 }} />
+              </IconButton>
+            </div>
+          </div>
+          {nonGroupTickets.length > 0 && (
+            <button
+              type="button"
+              className={classes.selectAllLink}
+              onClick={handleToggleSelectAllPage}
+            >
+              {nonGroupTickets.every((t) => selectedSet.has(t.id))
+                ? "Deseleccionar todos los chats de esta página"
+                : `Seleccionar los ${nonGroupTickets.length} chats de esta página`}
+            </button>
+          )}
+        </div>
+      )}
+
       <Paper square elevation={0} className={classes.ticketsList} onScroll={handleScroll}>
         <List style={{ paddingTop: 0, paddingRight: 2 }}>
           {nonGroupTickets.length === 0 && !loading ? (
@@ -391,7 +574,16 @@ const TicketsListCustom = (props) => {
               <p className={classes.noTicketsText}>{i18n.t("ticketsList.noTicketsMessage")}</p>
             </div>
           ) : (
-            nonGroupTickets.map((ticket) => <TicketListItem ticket={ticket} key={ticket.id} />)
+            nonGroupTickets.map((ticket) => (
+              <TicketListItem
+                ticket={ticket}
+                key={ticket.id}
+                selectionMode={enableSelection && selectionMode}
+                isRowSelected={selectedSet.has(ticket.id)}
+                onToggleSelect={handleToggleSelect}
+                onEnterSelectionMode={enableSelection ? handleEnterSelectionMode : undefined}
+              />
+            ))
           )}
           {loading && nonGroupTickets.length === 0 && <TicketsListSkeleton />}
         </List>

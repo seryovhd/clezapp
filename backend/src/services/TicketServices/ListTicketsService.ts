@@ -298,7 +298,7 @@ const ListTicketsService = async ({
     distinct: true,
     limit,
     offset,
-    order: [["updatedAt", "DESC"]],
+    order: [["isPinned", "DESC"], ["pinnedAt", "DESC NULLS LAST"], ["updatedAt", "DESC"]],
     subQuery: false
   });
 

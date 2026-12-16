@@ -84,7 +84,7 @@ const ScheduleSchema = Yup.object().shape({
 	sendAt: Yup.string().required(() => i18n.t("quickMessages.dialog.required", "Obligatorio"))
 });
 
-const ScheduleModal = ({ open, onClose, scheduleId, contactId, cleanContact, reload }) => {
+const ScheduleModal = ({ open, onClose, scheduleId, contactId, cleanContact, reload, onScheduleSaved }) => {
 	const classes = useStyles();
 	const history = useHistory();
 	const { user } = useContext(AuthContext);
@@ -261,6 +261,9 @@ const ScheduleModal = ({ open, onClose, scheduleId, contactId, cleanContact, rel
 			toast.success(i18n.t("scheduleModal.success"));
 			if (typeof reload == 'function') {
 				reload();
+			}
+			if (typeof onScheduleSaved === 'function') {
+				await onScheduleSaved();
 			}
 			if (contactId) {
 				if (typeof cleanContact === 'function') {

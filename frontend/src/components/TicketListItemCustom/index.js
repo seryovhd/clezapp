@@ -34,8 +34,23 @@ import FaceIcon from "@material-ui/icons/Face";
 import { getInitials } from "../../helpers/getInitials";
 import { generateColor } from "../../helpers/colorGenerator";
 import TransferTicketModal from "../TransferTicketModalCustom";
+import ScheduleModal from "../ScheduleModal";
+import ConfirmationModal from "../ConfirmationModal";
 import { FaRegEye } from "react-icons/fa";
 import Button from "@material-ui/core/Button";
+import Checkbox from "@material-ui/core/Checkbox";
+import Menu from "@material-ui/core/Menu";
+import MenuItem from "@material-ui/core/MenuItem";
+import ListItemIcon from "@material-ui/core/ListItemIcon";
+import KeyboardArrowDownIcon from "@material-ui/icons/KeyboardArrowDown";
+import DoneAllIcon from "@material-ui/icons/DoneAll";
+import SwapHorizIcon from "@material-ui/icons/SwapHoriz";
+import HourglassEmptyIcon from "@material-ui/icons/HourglassEmpty";
+import MarkunreadOutlinedIcon from "@material-ui/icons/MarkunreadOutlined";
+import BookmarkBorderIcon from "@material-ui/icons/BookmarkBorder";
+import BookmarkIcon from "@material-ui/icons/Bookmark";
+import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
+import CheckBoxOutlinedIcon from "@material-ui/icons/CheckBoxOutlined";
 import CheckCircleOutlineIcon from "@material-ui/icons/CheckCircleOutline";
 import ContactTag from "../ContactTag";
 import { AvatarWithPreview } from "../ProfilePicModal";
@@ -112,7 +127,8 @@ const useStyles = makeStyles((theme) => ({
   },
   contactNameWrapper: {
     display: "flex",
-    justifyContent: "space-between",
+    alignItems: "center",
+    justifyContent: "flex-start",
     marginLeft: "5px",
     minWidth: 0,
     overflow: "hidden",
@@ -440,7 +456,13 @@ const useStyles = makeStyles((theme) => ({
     },
   }
 }));
-const TicketListItemCustom = ({ ticket }) => {
+const TicketListItemCustom = ({
+  ticket,
+  selectionMode = false,
+  isRowSelected = false,
+  onToggleSelect,
+  onEnterSelectionMode,
+}) => {
   const classes = useStyles();
   const history = useHistory();
   const [loading, setLoading] = useState(false);
@@ -512,6 +534,9 @@ const TicketListItemCustom = ({ ticket }) => {
   const { user } = useContext(AuthContext);
   const { profile } = user;
   const [transferTicketModalOpen, setTransferTicketModalOpen] = useState(false);
+  const [menuAnchorEl, setMenuAnchorEl] = useState(null);
+  const [postponeModalOpen, setPostponeModalOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const presenceMessage = {
     composing: "Escribiendo...",
     recording: "Grabando audio...",
@@ -675,6 +700,61 @@ const TicketListItemCustom = ({ ticket }) => {
     setTransferTicketModalOpen(false);
   };
 
+  const handleOpenMenu = (e) => {
+    e.stopPropagation();
+    setMenuAnchorEl(e.currentTarget);
+  };
+
+  const handleCloseMenu = (e) => {
+    if (e && e.stopPropagation) e.stopPropagation();
+    setMenuAnchorEl(null);
+  };
+
+  const handleReturnTicket = async (id) => {
+    setLoading(true);
+    try {
+      await api.put(`/tickets/${id}`, {
+        status: "pending",
+        userId: null,
+      });
+      history.push("/tickets/");
+    } catch (err) {
+      toastError(err);
+    } finally {
+      if (isMounted.current) setLoading(false);
+    }
+  };
+
+  const handleMarkUnread = async (id) => {
+    try {
+      await api.put(`/tickets/${id}/unread`);
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  const handleTogglePin = async (id) => {
+    try {
+      await api.put(`/tickets/${id}/pin`);
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  const handleDeleteTicket = async (id) => {
+    setLoading(true);
+    try {
+      await api.delete(`/tickets/${id}`);
+      if (String(ticketId) === String(id) || String(ticketId) === String(ticket.uuid)) {
+        history.push("/tickets/");
+      }
+    } catch (err) {
+      toastError(err);
+    } finally {
+      if (isMounted.current) setLoading(false);
+    }
+  };
+
   const handleMouseEnter = () => {
     if (!ticket?.id || ticket.status === "pending") return;
     const hasCache =
@@ -693,6 +773,10 @@ const TicketListItemCustom = ({ ticket }) => {
   };
 
   const handleSelectTicket = () => {
+    if (selectionMode) {
+      onToggleSelect?.(ticket.id);
+      return;
+    }
     if (ticket.status === "pending") return;
     const code = uuidv4();
     const { id, uuid } = ticket;
@@ -747,6 +831,28 @@ const TicketListItemCustom = ({ ticket }) => {
         ticketid={ticket.id}
       />
 
+      <ScheduleModal
+        open={postponeModalOpen}
+        onClose={() => setPostponeModalOpen(false)}
+        contactId={ticket.contact?.id}
+        onScheduleSaved={async () => {
+          try {
+            await api.post(`/tickets/${ticket.id}/postpone`);
+          } catch (err) {
+            toastError(err);
+          }
+        }}
+      />
+
+      <ConfirmationModal
+        title={`¿Eliminar ticket de ${ticket.contact?.name || "este contacto"}?`}
+        open={confirmDeleteOpen}
+        onClose={() => setConfirmDeleteOpen(false)}
+        onConfirm={() => handleDeleteTicket(ticket.id)}
+      >
+        Esta acción eliminará el ticket permanentemente. ¿Deseas continuar?
+      </ConfirmationModal>
+
       <TicketMessagesDialog
         open={openTicketMessageDialog}
         onClose={() => setOpenTicketMessageDialog(false)}
@@ -767,6 +873,19 @@ const TicketListItemCustom = ({ ticket }) => {
           style={{ backgroundColor: ticket.queue?.color || grey[500] }}
           className={classes.ticketQueueColor}
         />
+
+        {selectionMode && (
+          <Checkbox
+            size="small"
+            color="primary"
+            checked={Boolean(isRowSelected)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleSelect?.(ticket.id);
+            }}
+            style={{ padding: "4px 6px 4px 0", marginLeft: -4, flexShrink: 0 }}
+          />
+        )}
 
         <ListItemAvatar>
           <div style={{ display: "flex", alignItems: "center" }}>
@@ -796,6 +915,12 @@ const TicketListItemCustom = ({ ticket }) => {
           className={classes.listItemTextCustom}
           primary={
             <span className={classes.contactNameWrapper}>
+              {ticket.isPinned && (
+                <BookmarkIcon
+                  style={{ fontSize: 15, color: "#f59e0b", marginRight: 4, flexShrink: 0 }}
+                  titleAccess="Chat fijado"
+                />
+              )}
               <Typography noWrap component="span" variant="body2" color="textPrimary" style={{ fontWeight: 600 }}>
                 {ticket.contact?.name}
               </Typography>
@@ -1007,18 +1132,132 @@ const TicketListItemCustom = ({ ticket }) => {
                 <span style={{ fontSize: "0.75rem", fontWeight: "bold" }}>Aceptar</span>
               </Button>
             )}
-            {ticket.status === "open" && !ticket.isGroup && (
-              <Tooltip title="Cerrar ticket">
-                <Button
-                  variant="contained"
-                  size="small"
-                  onClick={() => handleCloseTicket(ticket.id)}
-                  className={classes.botonCerrarEstiloImagen}
-                  aria-label="Cerrar ticket"
+            {ticket.status === "open" && !ticket.isGroup && !selectionMode && (
+              <>
+                <Tooltip title="Opciones del ticket">
+                  <Button
+                    variant="contained"
+                    size="small"
+                    onClick={handleOpenMenu}
+                    className={classes.botonCerrarEstiloImagen}
+                    aria-label="Opciones del ticket"
+                  >
+                    <KeyboardArrowDownIcon style={{ fontSize: 18 }} />
+                  </Button>
+                </Tooltip>
+                <Menu
+                  anchorEl={menuAnchorEl}
+                  open={Boolean(menuAnchorEl)}
+                  onClose={handleCloseMenu}
+                  onClick={(e) => e.stopPropagation()}
+                  getContentAnchorEl={null}
+                  anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+                  transformOrigin={{ vertical: "top", horizontal: "right" }}
                 >
-                  <CloseIcon style={{ fontSize: 18 }} />
-                </Button>
-              </Tooltip>
+                  <MenuItem
+                    dense
+                    onClick={() => {
+                      handleCloseMenu();
+                      handleCloseTicket(ticket.id);
+                    }}
+                  >
+                    <ListItemIcon style={{ minWidth: 32 }}>
+                      <DoneAllIcon fontSize="small" style={{ color: "#10b981" }} />
+                    </ListItemIcon>
+                    Resolver
+                  </MenuItem>
+                  <MenuItem
+                    dense
+                    onClick={() => {
+                      handleCloseMenu();
+                      handleReturnTicket(ticket.id);
+                    }}
+                  >
+                    <ListItemIcon style={{ minWidth: 32 }}>
+                      <ReplayIcon fontSize="small" />
+                    </ListItemIcon>
+                    Devolver
+                  </MenuItem>
+                  <MenuItem
+                    dense
+                    onClick={() => {
+                      handleCloseMenu();
+                      handleTransferTicket();
+                    }}
+                  >
+                    <ListItemIcon style={{ minWidth: 32 }}>
+                      <SwapHorizIcon fontSize="small" />
+                    </ListItemIcon>
+                    Transferir
+                  </MenuItem>
+                  <MenuItem
+                    dense
+                    onClick={() => {
+                      handleCloseMenu();
+                      setPostponeModalOpen(true);
+                    }}
+                  >
+                    <ListItemIcon style={{ minWidth: 32 }}>
+                      <HourglassEmptyIcon fontSize="small" style={{ color: "#f97316" }} />
+                    </ListItemIcon>
+                    Posponer
+                  </MenuItem>
+                  <MenuItem
+                    dense
+                    onClick={() => {
+                      handleCloseMenu();
+                      handleMarkUnread(ticket.id);
+                    }}
+                  >
+                    <ListItemIcon style={{ minWidth: 32 }}>
+                      <MarkunreadOutlinedIcon fontSize="small" />
+                    </ListItemIcon>
+                    Marcar como no leído
+                  </MenuItem>
+                  <MenuItem
+                    dense
+                    onClick={() => {
+                      handleCloseMenu();
+                      handleTogglePin(ticket.id);
+                    }}
+                  >
+                    <ListItemIcon style={{ minWidth: 32 }}>
+                      {ticket.isPinned ? (
+                        <BookmarkIcon fontSize="small" style={{ color: "#f59e0b" }} />
+                      ) : (
+                        <BookmarkBorderIcon fontSize="small" />
+                      )}
+                    </ListItemIcon>
+                    {ticket.isPinned ? "Desfijar chat" : "Fijar chat"}
+                  </MenuItem>
+                  <MenuItem
+                    dense
+                    style={{ color: "#ef4444" }}
+                    onClick={() => {
+                      handleCloseMenu();
+                      setConfirmDeleteOpen(true);
+                    }}
+                  >
+                    <ListItemIcon style={{ minWidth: 32 }}>
+                      <DeleteOutlineIcon fontSize="small" style={{ color: "#ef4444" }} />
+                    </ListItemIcon>
+                    Borrar
+                  </MenuItem>
+                  <Divider />
+                  <MenuItem
+                    dense
+                    onClick={() => {
+                      handleCloseMenu();
+                      onEnterSelectionMode?.(ticket.id);
+                    }}
+                  >
+                    <ListItemIcon style={{ minWidth: 32 }}>
+                      <CheckBoxOutlinedIcon fontSize="small" />
+                    </ListItemIcon>
+                    Seleccionar chats
+                  </MenuItem>
+                </Menu>
+              </>
             )}
             {/* Otros botones si necesitas */}
           </Box>
@@ -1043,7 +1282,11 @@ export default React.memo(TicketListItemCustom, (prevProps, nextProps) => {
     p.queueId === n.queueId &&
     p.presence === n.presence &&
     p.isGroup === n.isGroup &&
+    p.isPinned === n.isPinned &&
+    p.pinnedAt === n.pinnedAt &&
     p.uuid === n.uuid &&
+    prevProps.selectionMode === nextProps.selectionMode &&
+    prevProps.isRowSelected === nextProps.isRowSelected &&
     p.user?.name === n.user?.name &&
     p.contact?.name === n.contact?.name &&
     p.contact?.disableBot === n.contact?.disableBot &&

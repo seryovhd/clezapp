@@ -21,6 +21,16 @@ ticketRoutes.put("/tickets/:ticketId", isAuth, TicketController.update);
 
 ticketRoutes.put("/tickets/:ticketId/bot-mode", isAuth, TicketController.updateBotMode);
 
+ticketRoutes.put("/tickets/:ticketId/pin", isAuth, TicketController.togglePin);
+
+ticketRoutes.put("/tickets/:ticketId/unread", isAuth, TicketController.markUnread);
+
+ticketRoutes.post("/tickets/:ticketId/postpone", isAuth, TicketController.postponeTicket);
+
+ticketRoutes.post("/tickets/bulk-resolve", isAuth, TicketController.bulkResolve);
+
+ticketRoutes.post("/tickets/bulk-transfer", isAuth, TicketController.bulkTransfer);
+
 ticketRoutes.delete("/tickets/:ticketId", isAuth, TicketController.remove);
 
 ticketRoutes.post("/tickets/closeAll", isAuth, TicketController.closeAll);

@@ -629,6 +629,7 @@ const TicketsManagerTabs = () => {
             tags={typeof openQuickFilter === "number" ? [openQuickFilter] : undefined}
             withUnreadMessages={openQuickFilter === "unread"}
             updateCount={setOpenCount}
+            enableSelection={true}
             style={applyPanelStyle('open')}
           />
           <TicketsList

@@ -1,6 +1,8 @@
 import { Request, Response } from "express";
 import { getIO } from "../libs/socket";
 import Ticket from "../models/Ticket";
+import Tag from "../models/Tag";
+import TicketTag from "../models/TicketTag";
 
 import CreateTicketService from "../services/TicketServices/CreateTicketService";
 import DeleteTicketService from "../services/TicketServices/DeleteTicketService";
@@ -373,5 +375,147 @@ export const updateBotMode = async (req: Request, res: Response): Promise<Respon
   });
 
   return res.status(200).json(updatedTicket);
+};
+
+const emitTicketUpdate = (companyId: number, ticket: Ticket) => {
+  const io = getIO();
+  io.to(`${ticket.id}`)
+    .to(`company-${companyId}-${ticket.status}`)
+    .to(`company-${companyId}-notification`)
+    .to(`queue-${ticket.queueId}-${ticket.status}`)
+    .to(`queue-${ticket.queueId}-notification`)
+    .emit(`company-${companyId}-ticket`, {
+      action: "update",
+      ticket
+    });
+};
+
+export const togglePin = async (req: Request, res: Response): Promise<Response> => {
+  const { ticketId } = req.params;
+  const { companyId } = req.user;
+
+  const ticket = await ShowTicketService(ticketId, companyId);
+  const nextPinned =
+    req.body?.isPinned !== undefined ? Boolean(req.body.isPinned) : !ticket.isPinned;
+
+  await ticket.update({
+    isPinned: nextPinned,
+    pinnedAt: nextPinned ? new Date() : null
+  });
+
+  const updatedTicket = await ShowTicketService(ticketId, companyId);
+  emitTicketUpdate(companyId, updatedTicket);
+
+  return res.status(200).json(updatedTicket);
+};
+
+export const markUnread = async (req: Request, res: Response): Promise<Response> => {
+  const { ticketId } = req.params;
+  const { companyId } = req.user;
+
+  const ticket = await ShowTicketService(ticketId, companyId);
+  const nextUnread = Math.max(1, Number(ticket.unreadMessages || 0));
+
+  await ticket.update({ unreadMessages: nextUnread });
+
+  const updatedTicket = await ShowTicketService(ticketId, companyId);
+  emitTicketUpdate(companyId, updatedTicket);
+
+  return res.status(200).json(updatedTicket);
+};
+
+export const postponeTicket = async (req: Request, res: Response): Promise<Response> => {
+  const { ticketId } = req.params;
+  const { companyId, id: userId } = req.user;
+
+  const ticket = await ShowTicketService(ticketId, companyId);
+
+  const [aplazadoTag] = await Tag.findOrCreate({
+    where: { name: "APLAZADO", companyId },
+    defaults: {
+      name: "APLAZADO",
+      color: "#f97316",
+      companyId
+    }
+  });
+
+  if (aplazadoTag.color !== "#f97316") {
+    await aplazadoTag.update({ color: "#f97316" });
+  }
+
+  await TicketTag.findOrCreate({
+    where: { ticketId: ticket.id, tagId: aplazadoTag.id },
+    defaults: { ticketId: ticket.id, tagId: aplazadoTag.id }
+  });
+
+  const { ticket: updatedTicket } = await UpdateTicketService({
+    ticketData: {
+      status: "closed",
+      userId: ticket.userId || Number(userId)
+    },
+    ticketId,
+    companyId
+  });
+
+  return res.status(200).json(updatedTicket);
+};
+
+export const bulkResolve = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId, id: userId } = req.user;
+  const ticketIds: number[] = Array.isArray(req.body?.ticketIds)
+    ? req.body.ticketIds.map((id: any) => Number(id)).filter((id: number) => Number.isInteger(id) && id > 0)
+    : [];
+
+  if (ticketIds.length === 0) {
+    return res.status(400).json({ error: "No se enviaron tickets válidos" });
+  }
+
+  const resolvedIds: number[] = [];
+  for (const id of ticketIds) {
+    try {
+      await UpdateTicketService({
+        ticketData: { status: "closed", userId: Number(userId) },
+        ticketId: String(id),
+        companyId
+      });
+      resolvedIds.push(id);
+    } catch (err) {
+      // Continuar con el resto si alguno ya fue cerrado o no existe
+    }
+  }
+
+  return res.status(200).json({ resolvedIds });
+};
+
+export const bulkTransfer = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  const ticketIds: number[] = Array.isArray(req.body?.ticketIds)
+    ? req.body.ticketIds.map((id: any) => Number(id)).filter((id: number) => Number.isInteger(id) && id > 0)
+    : [];
+  const queueId = req.body?.queueId !== undefined && req.body?.queueId !== "" ? Number(req.body.queueId) : undefined;
+  const targetUserId = req.body?.userId !== undefined && req.body?.userId !== "" ? Number(req.body.userId) : undefined;
+
+  if (ticketIds.length === 0) {
+    return res.status(400).json({ error: "No se enviaron tickets válidos" });
+  }
+
+  const transferredIds: number[] = [];
+  for (const id of ticketIds) {
+    try {
+      await UpdateTicketService({
+        ticketData: {
+          ...(queueId !== undefined ? { queueId } : {}),
+          ...(targetUserId !== undefined ? { userId: targetUserId, status: "open" } : { userId: null, status: "pending" })
+        },
+        ticketId: String(id),
+        companyId
+      });
+      transferredIds.push(id);
+    } catch (err) {
+      // Continuar con el resto
+    }
+  }
+
+  return res.status(200).json({ transferredIds });
 };
 

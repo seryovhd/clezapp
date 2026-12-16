@@ -35,7 +35,7 @@ const filterOptions = createFilterOptions({
   trim: true,
 });
 
-const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid }) => {
+const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, onBulkSuccess }) => {
   const history = useHistory();
   const [options, setOptions] = useState([]);
   const [queues, setQueues] = useState([]);
@@ -125,7 +125,7 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid }) => {
 
   const handleSaveTicket = async (e) => {
     e.preventDefault();
-    if (!ticketid) return;
+    if (!ticketid && (!Array.isArray(ticketIds) || ticketIds.length === 0)) return;
     /* if (!selectedQueue || selectedQueue === "") return; */
     setLoading(true);
     try {
@@ -147,6 +147,20 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid }) => {
       if (selectedWhatsapp) {
         data.whatsappId = selectedWhatsapp
       }
+      if (Array.isArray(ticketIds) && ticketIds.length > 0) {
+        await api.post("/tickets/bulk-transfer", {
+          ticketIds,
+          queueId: selectedQueue || null,
+          userId: selectedUser?.id || null,
+        });
+        setLoading(false);
+        if (typeof onBulkSuccess === "function") {
+          onBulkSuccess();
+        }
+        handleClose();
+        return;
+      }
+
       await api.put(`/tickets/${ticketid}`, data);
 
       history.push(`/tickets`);
