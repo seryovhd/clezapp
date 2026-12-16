@@ -117,6 +117,14 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 				onClose={handleCloseScheduleModal}
 				aria-labelledby="form-dialog-title"
 				contactId={contactId}
+				onScheduleSaved={async () => {
+					if (!ticket?.id) return;
+					try {
+						await api.post(`/tickets/${ticket.id}/postpone`);
+					} catch (err) {
+						toastError(err);
+					}
+				}}
 			/>
 		</>
 	);

@@ -176,17 +176,21 @@ const TicketsListGroup = (props) => {
   const { tickets, hasMore, loading } = useTickets({
     pageNumber,
     searchParam,
-    status: undefined, // No aplicar filtro de status
+    status: "group",
     showAll: true, // Siempre mostrar todos para grupos
     tags: JSON.stringify(tags),
     users: JSON.stringify(users),
     queueIds: JSON.stringify(selectedQueueIds),
   });
 
+  const queueIdsKey = JSON.stringify(selectedQueueIds || []);
+  const tagsKey = JSON.stringify(tags || []);
+  const usersKey = JSON.stringify(users || []);
+
   useEffect(() => {
     dispatch({ type: 'RESET' });
     setPageNumber(1);
-  }, [searchParam, dispatch, tags, users, selectedQueueIds]); // Removido status de las dependencias
+  }, [searchParam, dispatch, tagsKey, usersKey, queueIdsKey]);
 
   useEffect(() => {
     const filteredTickets = tickets.filter((t) => {

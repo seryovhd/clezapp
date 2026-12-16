@@ -36,6 +36,7 @@ interface TicketData {
   flowStopped?: boolean | null;
   flowWebhook?: boolean;
   skipQueueWelcome?: boolean;
+  markAsRead?: boolean;
 }
 
 interface Request {
@@ -81,8 +82,10 @@ const UpdateTicketService = async ({
       whatsappId = ticket.whatsappId?.toString();
     }
 
-    // Marcar mensajes como leídos en segundo plano para no bloquear la respuesta al asesor
-    SetTicketMessagesAsRead(ticket).catch(() => {});
+    // Marcar mensajes como leídos en segundo plano solo si markAsRead !== false
+    if (ticketData.markAsRead !== false) {
+      SetTicketMessagesAsRead(ticket).catch(() => {});
+    }
 
     const oldStatus = ticket.status;
     const oldUserId = ticket.user?.id;
@@ -342,17 +345,24 @@ por favor, espera, ¡te atenderemos en breve!`;
         });
     }
 
-    io.to(`company-${companyId}-${ticket.status}`)
+    const emitter = io
+      .to(`company-${companyId}-${ticket.status}`)
       .to(`company-${companyId}-notification`)
       .to(`queue-${ticket.queueId}-${ticket.status}`)
       .to(`queue-${ticket.queueId}-notification`)
-      .to(ticketId.toString())
-      .to(`user-${ticket?.userId}`)
-      .to(`user-${oldUserId}`)
-      .emit(`company-${companyId}-ticket`, {
-        action: "update",
-        ticket
-      });
+      .to(ticketId.toString());
+
+    if (ticket?.userId) {
+      emitter.to(`user-${ticket.userId}`);
+    }
+    if (oldUserId && oldUserId === ticket?.userId) {
+      emitter.to(`user-${oldUserId}`);
+    }
+
+    emitter.emit(`company-${companyId}-ticket`, {
+      action: "update",
+      ticket
+    });
 
     return { ticket, oldStatus, oldUserId };
   } catch (err) {

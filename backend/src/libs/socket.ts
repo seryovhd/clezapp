@@ -290,7 +290,7 @@ export const initIO = (httpServer: Server): SocketIO => {
     socket.on("leaveNotification", async () => {
       let c: number;
       if ((c = counters.decrementCounter("notification")) === 0) {
-        if (user.profile === "admin") {
+        if (user.profile?.toLowerCase() === "admin") {
           socket.leave(`company-${user.companyId}-notification`);
         } else {
           user.queues.forEach((queue) => {
@@ -304,40 +304,51 @@ export const initIO = (httpServer: Server): SocketIO => {
       }
       logger.debug(`leaveNotification[${c}]: User: ${user.id}`);
     });
- 
+
+    const resolveTicketChannels = (rawStatus: string): string[] => {
+      if (rawStatus === "postponed") return ["closed"];
+      if (rawStatus === "group") return ["open", "group"];
+      if (rawStatus === "all") return ["open", "pending", "closed"];
+      return [rawStatus];
+    };
+
+    const isAdminUser = user.profile?.toLowerCase() === "admin";
+
     socket.on("joinTickets", (status: string) => {
-      // Nota: a validação agora é feita no middleware
-      if (counters.incrementCounter(`status-${status}`) === 1) {
-        if (user.profile === "admin") {
-          logger.debug(`Admin ${user.id} of company ${user.companyId} joined ${status} tickets channel.`);
-          socket.join(`company-${user.companyId}-${status}`);
-        } else if (status === "pending") {
-          user.queues.forEach((queue) => {
-            logger.debug(`User ${user.id} of company ${user.companyId} joined queue ${queue.id} pending tickets channel.`);
-            socket.join(`queue-${queue.id}-pending`);
-          });
-          if (user.allTicket === "enabled") {
-            socket.join("queue-null-pending");
+      const channels = resolveTicketChannels(status);
+      for (const ch of channels) {
+        if (counters.incrementCounter(`status-${ch}`) === 1) {
+          if (isAdminUser) {
+            logger.debug(`Admin ${user.id} of company ${user.companyId} joined ${ch} tickets channel.`);
+            socket.join(`company-${user.companyId}-${ch}`);
+          } else {
+            user.queues.forEach((queue) => {
+              logger.debug(`User ${user.id} of company ${user.companyId} joined queue ${queue.id} ${ch} tickets channel.`);
+              socket.join(`queue-${queue.id}-${ch}`);
+            });
+            if (user.allTicket === "enabled") {
+              socket.join(`queue-null-${ch}`);
+            }
           }
-        } else {
-          logger.debug(`User ${user.id} cannot subscribe to ${status}`);
         }
       }
     });
-    
+
     socket.on("leaveTickets", (status: string) => {
-      // Nota: a validação agora é feita no middleware
-      if (counters.decrementCounter(`status-${status}`) === 0) {
-        if (user.profile === "admin") {
-          logger.debug(`Admin ${user.id} of company ${user.companyId} leaved ${status} tickets channel.`);
-          socket.leave(`company-${user.companyId}-${status}`);
-        } else if (status === "pending") {
-          user.queues.forEach((queue) => {
-            logger.debug(`User ${user.id} of company ${user.companyId} leaved queue ${queue.id} pending tickets channel.`);
-            socket.leave(`queue-${queue.id}-pending`);
-          });
-          if (user.allTicket === "enabled") {
-            socket.leave("queue-null-pending");
+      const channels = resolveTicketChannels(status);
+      for (const ch of channels) {
+        if (counters.decrementCounter(`status-${ch}`) === 0) {
+          if (isAdminUser) {
+            logger.debug(`Admin ${user.id} of company ${user.companyId} leaved ${ch} tickets channel.`);
+            socket.leave(`company-${user.companyId}-${ch}`);
+          } else {
+            user.queues.forEach((queue) => {
+              logger.debug(`User ${user.id} of company ${user.companyId} leaved queue ${queue.id} ${ch} tickets channel.`);
+              socket.leave(`queue-${queue.id}-${ch}`);
+            });
+            if (user.allTicket === "enabled") {
+              socket.leave(`queue-null-${ch}`);
+            }
           }
         }
       }

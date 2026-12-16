@@ -11,7 +11,7 @@ import ListItemAvatar from "@material-ui/core/ListItemAvatar";
 import ListItemSecondaryAction from "@material-ui/core/ListItemSecondaryAction";
 import ListItemText from "@material-ui/core/ListItemText";
 import Typography from "@material-ui/core/Typography";
-import { blue, green, grey, orange, red } from "@material-ui/core/colors";
+import { blue, grey } from "@material-ui/core/colors";
 import { makeStyles } from "@material-ui/core/styles";
 import { i18n } from "../../translate/i18n";
 import { Tooltip } from "@material-ui/core";
@@ -124,6 +124,18 @@ const useStyles = makeStyles((theme) => ({
     fontSize: "16px",
     fontWeight: "600",
     margin: "0px",
+  },
+  botonOpcionesTransparente: {
+    backgroundColor: "transparent",
+    boxShadow: "none",
+    minWidth: 28,
+    padding: 4,
+    color: theme.palette.text.secondary,
+    "&:hover": {
+      backgroundColor: "transparent",
+      boxShadow: "none",
+      color: theme.palette.text.primary,
+    },
   },
   contactNameWrapper: {
     display: "flex",
@@ -343,14 +355,15 @@ const useStyles = makeStyles((theme) => ({
   },
   ticketQueueColor: {
     flex: "none",
-    width: "16px",
-    height: "16px",
+    width: 16,
+    height: 16,
     position: "absolute",
-    top: "60%",
-    left: "3%",
-    borderRadius: 10,
-    borderStyle: "solid",
-    borderColor: "white",
+    bottom: -1,
+    right: -1,
+    borderRadius: "50%",
+    border: "2px solid white",
+    boxSizing: "border-box",
+    zIndex: 2,
   },
   ticketInfo: {
     position: "relative",
@@ -479,9 +492,10 @@ const TicketListItemCustom = ({
   const [hideAgentTag, setHideAgentTag] = useState(
     () => localStorage.getItem("hideAgentTag") || "disabled"
   );
-  const [hideTicketTags, setHideTicketTags] = useState(
-    () => localStorage.getItem("hideTicketTags") || "disabled"
-  );
+  const [hideTicketTags, setHideTicketTags] = useState(() => {
+    if (localStorage.getItem("forceShowTicketTags") === "enabled") return "disabled";
+    return localStorage.getItem("hideTicketTags") || "disabled";
+  });
   const [, setTimeTicker] = useState(0);
 
   const [draft, setDraft] = useState(() =>
@@ -510,10 +524,15 @@ const TicketListItemCustom = ({
       setShowWaitTime(localStorage.getItem("showTicketWaitTime") || "disabled");
       setHideConnectionTag(localStorage.getItem("hideConnectionTag") || "disabled");
       setHideAgentTag(localStorage.getItem("hideAgentTag") || "disabled");
-      setHideTicketTags(localStorage.getItem("hideTicketTags") || "disabled");
+      if (localStorage.getItem("forceShowTicketTags") === "enabled") {
+        setHideTicketTags("disabled");
+      } else {
+        setHideTicketTags(localStorage.getItem("hideTicketTags") || "disabled");
+      }
     };
 
     window.addEventListener("settings-update", handleSettingsUpdate);
+    window.addEventListener("ticket-list-tags-toggle", handleSettingsUpdate);
     window.addEventListener("storage", handleSettingsUpdate);
 
     const interval = setInterval(() => {
@@ -522,6 +541,7 @@ const TicketListItemCustom = ({
 
     return () => {
       window.removeEventListener("settings-update", handleSettingsUpdate);
+      window.removeEventListener("ticket-list-tags-toggle", handleSettingsUpdate);
       window.removeEventListener("storage", handleSettingsUpdate);
       clearInterval(interval);
     };
@@ -648,10 +668,12 @@ const TicketListItemCustom = ({
     try {
       await api.put(`/tickets/${id}`, {
         status: "closed",
-        userId: null,
-        queueId: null,
-        /*         userId: user?.id,
-                queueId: ticket?.queue?.id, */
+        userId: user?.id || null,
+        useIntegration: false,
+        promptId: null,
+        integrationId: null,
+        flowStopped: null,
+        flowWebhook: false,
       });
       history.push("/tickets/");
     } catch (err) {
@@ -680,9 +702,11 @@ const TicketListItemCustom = ({
   const handleAcceptTicket = async (id) => {
     setLoading(true);
     try {
+      const markAsRead = localStorage.getItem("readChatOnAccept") !== "disabled";
       await api.put(`/tickets/${id}`, {
         status: "open",
         userId: user?.id,
+        markAsRead,
       });
       history.push(`/tickets/${ticket.uuid}`);
     } catch (err) {
@@ -869,11 +893,6 @@ const TicketListItemCustom = ({
           [classes.selectedTicket]: isSelected,
         })}
       >
-        <span
-          style={{ backgroundColor: ticket.queue?.color || grey[500] }}
-          className={classes.ticketQueueColor}
-        />
-
         {selectionMode && (
           <Checkbox
             size="small"
@@ -888,24 +907,19 @@ const TicketListItemCustom = ({
         )}
 
         <ListItemAvatar>
-          <div style={{ display: "flex", alignItems: "center" }}>
+          <div style={{ position: "relative", display: "inline-flex", alignItems: "center" }}>
             <AvatarWithPreview contact={ticket?.contact} src={ticket?.contact?.profilePicUrl} className={classes.customAvatar} />
             <Tooltip
               arrow
               placement="right"
-              title={ticket.whatsapp?.name + " | " + (ticket.queue?.name || "Sin Dpto.")}
+              title={(ticket.whatsapp?.name || "Sin conexión") + " | " + (ticket.queue?.name || "Sin Dpto.")}
             >
               <span
                 style={{
                   backgroundColor: ticket.queue?.color || "#7C7C7C",
-                  marginLeft: 1,
-                  width: 18,
-                  height: 18,
-                  borderRadius: "50%",
-                  display: "inline-block",
                 }}
                 className={classes.ticketQueueColor}
-              ></span>
+              />
             </Tooltip>
           </div>
         </ListItemAvatar>
@@ -1136,10 +1150,12 @@ const TicketListItemCustom = ({
               <>
                 <Tooltip title="Opciones del ticket">
                   <Button
-                    variant="contained"
+                    variant="text"
                     size="small"
+                    disableElevation
+                    disableRipple
                     onClick={handleOpenMenu}
-                    className={classes.botonCerrarEstiloImagen}
+                    className={classes.botonOpcionesTransparente}
                     aria-label="Opciones del ticket"
                   >
                     <KeyboardArrowDownIcon style={{ fontSize: 18 }} />

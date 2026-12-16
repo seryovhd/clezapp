@@ -61,7 +61,7 @@ export class PayloadValidator {
       throw new Error('El estado debe ser una cadena');
     }
     
-    const validStatuses = ['open', 'pending', 'closed'];
+    const validStatuses = ['open', 'pending', 'closed', 'group', 'postponed', 'all'];
     if (!validStatuses.includes(status)) {
       throw new Error(`\x1b[31mEstado inválido: ${status}\x1b[0m`);
     }

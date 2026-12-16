@@ -11,6 +11,7 @@ import Tag from "../../models/Tag";
 import TicketTag from "../../models/TicketTag";
 import { intersection } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
+import Setting from "../../models/Setting";
 
 interface Request {
   searchParam?: string;
@@ -48,10 +49,22 @@ const ListTicketsServiceKanban = async ({
   companyId
 }: Request): Promise<Response> => {
   const user = await ShowUserService(userId);
-  const isAdmin = user?.profile === "admin";
+  const isAdmin = user?.profile?.toLowerCase() === "admin";
+
+  const settingsRows = await Setting.findAll({
+    where: {
+      companyId,
+      key: { [Op.in]: ["viewgroups", "CheckMsgIsGroup", "viewclosed"] }
+    }
+  });
+  const settingsMap = new Map(settingsRows.map(s => [s.key, s.value]));
+  const hideGroups =
+    settingsMap.get("CheckMsgIsGroup") === "enabled" ||
+    (!isAdmin && settingsMap.get("viewgroups") !== "enabled");
 
   let whereCondition: Filterable["where"] = {
     companyId,
+    ...(hideGroups ? { isGroup: false } : {}),
     ...(status && status.length > 0
       ? { status: { [Op.in]: status.split(",") } }
       : { status: { [Op.not]: "closed" } })

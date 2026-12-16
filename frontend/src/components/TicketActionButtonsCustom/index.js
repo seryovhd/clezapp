@@ -16,10 +16,11 @@ import {
 	Replay,
 	ArrowDropDown,
 	DeleteOutline,
-	Schedule,
 	CompareArrows,
 	AccessTime,
-	UndoRounded
+	MarkunreadOutlined,
+	BookmarkBorder,
+	Bookmark
 } from "@material-ui/icons";
 import { useTheme } from "@material-ui/core/styles";
 import CheckCircleIcon from "@material-ui/icons/CheckCircle";
@@ -134,6 +135,12 @@ const TicketActionButtonsCustom = ({ ticket, handleClose }) => {
 			case "posponer":
 				setContactId(ticket.contact.id);
 				setScheduleModalOpen(true);
+				return;
+			case "no_leido":
+				api.put(`/tickets/${ticket.id}/unread`).catch(toastError);
+				return;
+			case "fijar":
+				api.put(`/tickets/${ticket.id}/pin`).catch(toastError);
 				return;
 			case "eliminar":
 				setConfirmationOpen(true);
@@ -327,8 +334,20 @@ const TicketActionButtonsCustom = ({ ticket, handleClose }) => {
 							Transferir
 						</MenuItem>
 						<MenuItem onClick={() => handleExtraOption("posponer")} style={{ marginRight: 15, marginLeft: 15 }}>
-							<AccessTime fontSize="small" style={{ marginRight: 8 }} />
+							<AccessTime fontSize="small" style={{ marginRight: 8, color: "#f97316" }} />
 							Posponer
+						</MenuItem>
+						<MenuItem onClick={() => handleExtraOption("no_leido")} style={{ marginRight: 15, marginLeft: 15 }}>
+							<MarkunreadOutlined fontSize="small" style={{ marginRight: 8 }} />
+							Marcar como no leído
+						</MenuItem>
+						<MenuItem onClick={() => handleExtraOption("fijar")} style={{ marginRight: 15, marginLeft: 15 }}>
+							{ticket.isPinned ? (
+								<Bookmark fontSize="small" style={{ marginRight: 8, color: "#f59e0b" }} />
+							) : (
+								<BookmarkBorder fontSize="small" style={{ marginRight: 8 }} />
+							)}
+							{ticket.isPinned ? "Desfijar chat" : "Fijar chat"}
 						</MenuItem>
 						<MenuItem
 							onClick={() => handleExtraOption("eliminar")}
@@ -336,7 +355,7 @@ const TicketActionButtonsCustom = ({ ticket, handleClose }) => {
 							style={{ marginRight: 15, marginLeft: 15 }}
 						>
 							<DeleteOutline fontSize="small" style={{ marginRight: 8 }} />
-							Eliminar
+							Borrar
 						</MenuItem>
 					</Menu>
 
@@ -350,6 +369,14 @@ const TicketActionButtonsCustom = ({ ticket, handleClose }) => {
 						onClose={handleCloseScheduleModal}
 						aria-labelledby="form-dialog-title"
 						contactId={contactId}
+						onScheduleSaved={async () => {
+							if (!ticket?.id) return;
+							try {
+								await api.post(`/tickets/${ticket.id}/postpone`);
+							} catch (err) {
+								toastError(err);
+							}
+						}}
 					/>
 					<ConfirmationModal
 						title={`${i18n.t("ticketOptionsMenu.confirmationModal.titleFrom")} ${ticket.contact.name}?`}

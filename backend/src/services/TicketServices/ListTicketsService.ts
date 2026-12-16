@@ -11,6 +11,7 @@ import Tag from "../../models/Tag";
 import TicketTag from "../../models/TicketTag";
 import { intersection } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
+import Setting from "../../models/Setting";
 
 interface Request {
   searchParam?: string;
@@ -19,11 +20,13 @@ interface Request {
   date?: string;
   updatedAt?: string;
   showAll?: string;
+  adminShowAll?: string;
   userId: string;
   withUnreadMessages?: string;
   queueIds: number[];
   tags: number[];
   users: number[];
+  whatsappIds?: number[];
   companyId: number;
 }
 
@@ -39,18 +42,44 @@ const ListTicketsService = async ({
   queueIds,
   tags,
   users,
+  whatsappIds,
   status,
   date,
   updatedAt,
   showAll,
+  adminShowAll,
   userId,
   withUnreadMessages,
   companyId
 }: Request): Promise<Response> => {
   // ✅ OBTENER INFORMACIÓN DEL USUARIO PARA VERIFICAR allTicket
   const user = await ShowUserService(userId);
-  const userHasAllTickets = user.allTicket === "enabled";
-  const isAdmin = user.profile === "admin";
+  const userHasAllTickets = user.allTicket === "enabled" || user.allTicket === "enable";
+  const isAdmin = user.profile?.toLowerCase() === "admin";
+  const allowAllByAdminButton = isAdmin && adminShowAll === "true";
+  const allowNoQueue = userHasAllTickets || allowAllByAdminButton;
+
+  // Seguridad multiusuario en backend para operadores según /settings
+  if (!isAdmin) {
+    if (status === "all") {
+      return { tickets: [], count: 0, hasMore: false };
+    }
+    if (status === "closed" || status === "postponed" || status === "group") {
+      const settingsRows = await Setting.findAll({
+        where: {
+          companyId,
+          key: { [Op.in]: ["viewclosed", "viewgroups", "CheckMsgIsGroup"] }
+        }
+      });
+      const settingsMap = new Map(settingsRows.map(s => [s.key, s.value]));
+      if ((status === "closed" || status === "postponed") && settingsMap.get("viewclosed") !== "enabled") {
+        return { tickets: [], count: 0, hasMore: false };
+      }
+      if (status === "group" && (settingsMap.get("viewgroups") !== "enabled" || settingsMap.get("CheckMsgIsGroup") === "enabled")) {
+        return { tickets: [], count: 0, hasMore: false };
+      }
+    }
+  }
 
   // ✅ DEBUG DETALLADO
   //console.log("=== DEBUG BACKEND DETALLADO ===");
@@ -67,41 +96,65 @@ const ListTicketsService = async ({
 
   let whereCondition: Filterable["where"] = {};
 
-  if (!isAdmin && !userHasAllTickets && showAll !== "true") {
-    //console.log("✅ BACKEND: Aplicando filtro para usuario sin allTicket");
-
-    if (queueIds && queueIds.length > 0) {
-      //console.log("✅ Aplicando filtro con queueIds:", queueIds);
-      // ✅ USUARIO PUEDE VER:
-      // 1. Tickets asignados a él (userId = 7)
-      // 2. Tickets sin asignar (userId = null) en sus colas permitidas
-      whereCondition = {
-        [Op.or]: [
-          { userId: userId },           // Tickets asignados a él
-          { userId: null }              // Tickets sin asignar
-        ],
-        queueId: queueIds               // Solo en sus colas permitidas
-      };
-    } else {
-      //console.log("❌ QueueIds vacío, aplicando filtro solo por usuario");
-      whereCondition = {
-        userId: userId  // Solo tickets asignados a él
-      };
+  const buildQueueFilter = (ids: number[], includeNullByDefault: boolean) => {
+    const parsed = ids.map(id => Number(id));
+    const hasZero = allowNoQueue && parsed.includes(0);
+    const realIds = parsed.filter(id => Number.isInteger(id) && id > 0);
+    if ((hasZero || (allowNoQueue && includeNullByDefault)) && realIds.length > 0) {
+      return { [Op.or]: [{ [Op.in]: realIds }, { [Op.is]: null }] };
     }
-  } else {
-    //console.log("✅ BACKEND: Aplicando filtro para admin/usuario con allTicket");
-    if (queueIds && queueIds.length > 0) {
+    if (hasZero) {
+      return { [Op.is]: null };
+    }
+    if (realIds.length > 0) {
+      return { [Op.in]: realIds };
+    }
+    return undefined;
+  };
+
+  if (!allowNoQueue && showAll !== "true") {
+    const qFilter = queueIds && queueIds.length > 0 ? buildQueueFilter(queueIds, false) : undefined;
+    if (!isAdmin) {
+      if (qFilter) {
+        whereCondition = {
+          [Op.or]: [
+            { userId: userId },
+            { userId: null }
+          ],
+          queueId: qFilter
+        };
+      } else {
+        whereCondition = {
+          userId: userId,
+          queueId: { [Op.not]: null }
+        };
+      }
+    } else if (qFilter) {
       whereCondition = {
         [Op.or]: [
           { userId: userId },
           { status: "pending" }
         ],
-        queueId: {
-          [Op.or]: [
-            { [Op.in]: queueIds },
-            { [Op.is]: null }
-          ]
-        }
+        queueId: qFilter
+      };
+    } else {
+      whereCondition = {
+        [Op.or]: [
+          { userId: userId },
+          { status: "pending" }
+        ],
+        queueId: { [Op.not]: null }
+      };
+    }
+  } else {
+    const qFilter = queueIds && queueIds.length > 0 ? buildQueueFilter(queueIds, true) : undefined;
+    if (qFilter) {
+      whereCondition = {
+        [Op.or]: [
+          { userId: userId },
+          { status: "pending" }
+        ],
+        queueId: qFilter
       };
     } else {
       whereCondition = {
@@ -148,25 +201,34 @@ const ListTicketsService = async ({
   ];
 
   if (showAll === "true") {
-    if (!isAdmin && queueIds && queueIds.length > 0) {
-      whereCondition = {
-        queueId: {
-          [Op.or]: [
-            { [Op.in]: queueIds },
-            { [Op.is]: null }
-          ]
-        }
-      };
+    if (queueIds && queueIds.length > 0) {
+      const qFilter = buildQueueFilter(queueIds, (!isAdmin && allowNoQueue) || status === "group");
+      if (qFilter) {
+        whereCondition = { queueId: qFilter };
+      } else if (!allowNoQueue && status !== "group") {
+        whereCondition = { queueId: { [Op.not]: null } };
+      } else {
+        whereCondition = {};
+      }
+    } else if (!allowNoQueue && status !== "group") {
+      whereCondition = { queueId: { [Op.not]: null } };
     } else {
       whereCondition = {};
     }
   }
 
-  if (status) {
-    whereCondition = {
-      ...whereCondition,
-      status
-    };
+  if (status && status !== "all") {
+    if (status === "group") {
+      whereCondition = {
+        ...whereCondition,
+        isGroup: true
+      };
+    } else {
+      whereCondition = {
+        ...whereCondition,
+        status: status === "postponed" ? "closed" : status
+      };
+    }
   }
 
   if (searchParam) {
@@ -238,9 +300,58 @@ const ListTicketsService = async ({
     };
   }
 
-  if (Array.isArray(tags) && tags.length > 0) {
+  if (Array.isArray(whatsappIds) && whatsappIds.length > 0) {
+    const parsedIds = whatsappIds.map(id => Number(id));
+    const includeNoWhatsapp = parsedIds.includes(0);
+    const cleanWhatsappIds = parsedIds.filter(id => Number.isInteger(id) && id > 0);
+
+    let allowedWhatsappIds: number[] = [];
+    if (cleanWhatsappIds.length > 0) {
+      const companyWhatsapps = await Whatsapp.findAll({
+        where: { id: { [Op.in]: cleanWhatsappIds }, companyId },
+        attributes: ["id"]
+      });
+      allowedWhatsappIds = companyWhatsapps.map(w => w.id);
+    }
+
+    if (includeNoWhatsapp && allowedWhatsappIds.length > 0) {
+      whereCondition = {
+        ...whereCondition,
+        whatsappId: { [Op.or]: [{ [Op.in]: allowedWhatsappIds }, { [Op.is]: null }] }
+      };
+    } else if (includeNoWhatsapp) {
+      whereCondition = {
+        ...whereCondition,
+        whatsappId: { [Op.is]: null }
+      };
+    } else if (allowedWhatsappIds.length > 0) {
+      whereCondition = {
+        ...whereCondition,
+        whatsappId: { [Op.in]: allowedWhatsappIds }
+      };
+    } else {
+      return { tickets: [], count: 0, hasMore: false };
+    }
+  }
+
+  let requiredTagIds: number[] = Array.isArray(tags) ? [...tags] : [];
+
+  if (status === "postponed") {
+    const aplazadoTag = await Tag.findOne({
+      where: { name: "APLAZADO", companyId },
+      attributes: ["id"]
+    });
+    if (!aplazadoTag) {
+      return { tickets: [], count: 0, hasMore: false };
+    }
+    if (!requiredTagIds.includes(aplazadoTag.id)) {
+      requiredTagIds.push(aplazadoTag.id);
+    }
+  }
+
+  if (requiredTagIds.length > 0) {
     const ticketsTagFilter: any[] | null = [];
-    for (let tag of tags) {
+    for (let tag of requiredTagIds) {
       const ticketTags = await TicketTag.findAll({
         where: { tagId: tag }
       });

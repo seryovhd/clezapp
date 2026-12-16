@@ -117,9 +117,11 @@ const TicketsListCustom = (props) => {
     updateCount,
     style,
     showAll = false,
+    adminShowAll = false,
     searchParam,
     tags,
     users,
+    whatsappIds,
     dateRange,
     withUnreadMessages = false,
     enableSelection = false
@@ -144,6 +146,8 @@ const TicketsListCustom = (props) => {
   tagsRef.current = tags;
   const usersRef = useRef(users);
   usersRef.current = users;
+  const whatsappIdsRef = useRef(whatsappIds);
+  whatsappIdsRef.current = whatsappIds;
   const dateRangeRef = useRef(dateRange);
   dateRangeRef.current = dateRange;
   const withUnreadRef = useRef(withUnreadMessages);
@@ -160,7 +164,8 @@ const TicketsListCustom = (props) => {
         status: status,
         queueIds: JSON.stringify(selectedQueueIdsRef.current || []),
         pageNumber: page,
-        showAll: showAll.toString()
+        showAll: showAll.toString(),
+        adminShowAll: adminShowAll.toString()
       };
 
       if (searchParam) {
@@ -173,6 +178,10 @@ const TicketsListCustom = (props) => {
 
       if (usersRef.current && usersRef.current.length > 0) {
         params.users = JSON.stringify(usersRef.current);
+      }
+
+      if (whatsappIdsRef.current && whatsappIdsRef.current.length > 0) {
+        params.whatsappIds = JSON.stringify(whatsappIdsRef.current);
       }
 
       if (dateRangeRef.current?.from) {
@@ -213,13 +222,14 @@ const TicketsListCustom = (props) => {
   const queueIdsKey = JSON.stringify(selectedQueueIds || []);
   const tagsKey = JSON.stringify(tags || []);
   const usersKey = JSON.stringify(users || []);
+  const whatsappIdsKey = JSON.stringify(whatsappIds || []);
 
   // CARGA INICIAL Y AL CAMBIAR DEPENDENCIAS
   useEffect(() => {
     setPageNumber(1);
     loadTickets(1, true, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, queueIdsKey, showAll, searchParam, tagsKey, usersKey, dateRange, withUnreadMessages]);
+  }, [status, queueIdsKey, showAll, adminShowAll, searchParam, tagsKey, usersKey, whatsappIdsKey, dateRange, withUnreadMessages]);
 
   // CARGA MÁS TICKETS CUANDO CAMBIA pageNumber
   useEffect(() => {
@@ -233,9 +243,14 @@ const TicketsListCustom = (props) => {
     const companyId = localStorage.getItem("companyId");
     const socket = socketManager.getSocket(companyId);
 
-    if (status) {
-      socket.emit("joinTickets", status);
-    }
+    const joinCurrentStatus = () => {
+      if (status) {
+        socket.emit("joinTickets", status);
+      }
+    };
+
+    joinCurrentStatus();
+    socket.on("ready", joinCurrentStatus);
 
     const handleSocketEvent = (data) => {
       unstable_batchedUpdates(() => {
@@ -258,26 +273,66 @@ const TicketsListCustom = (props) => {
           setTicketsList((prev) => {
             const ticket = data.ticket;
             const isGroupTicket = ticket.isGroup === true || ticket.isGroup === "true";
-            if (isGroupTicket) return prev;
+            if (isGroupTicket && status !== "all") return prev;
+
+            const hasAllTicket = user?.allTicket === "enabled" || user?.allTicket === "enable";
+            const allowNoQueue = hasAllTicket || adminShowAll;
+            if (!allowNoQueue && !ticket.queueId && status !== "group") {
+              return prev.filter((t) => t.id !== ticket.id);
+            }
+
+            if (!showAll) {
+              if (status === "open" && ticket.userId !== user?.id) {
+                return prev.filter((t) => t.id !== ticket.id);
+              }
+              if (status !== "open" && status !== "group" && ticket.userId && ticket.userId !== user?.id) {
+                return prev.filter((t) => t.id !== ticket.id);
+              }
+            }
 
             const activeQueueIds = selectedQueueIdsRef.current;
             // Si hay filtro de colas seleccionado y el ticket no pertenece a esas colas:
             if (Array.isArray(activeQueueIds) && activeQueueIds.length > 0) {
-              if (ticket.queueId && !activeQueueIds.includes(ticket.queueId)) {
+              const matchesQueue = ticket.queueId
+                ? activeQueueIds.includes(ticket.queueId)
+                : activeQueueIds.includes(0);
+              if (!matchesQueue) {
+                return prev.filter((t) => t.id !== ticket.id);
+              }
+            }
+
+            const activeWhatsappIds = whatsappIdsRef.current;
+            if (Array.isArray(activeWhatsappIds) && activeWhatsappIds.length > 0) {
+              const matchesWhatsapp = ticket.whatsappId
+                ? activeWhatsappIds.includes(ticket.whatsappId)
+                : activeWhatsappIds.includes(0);
+              if (!matchesWhatsapp) {
                 return prev.filter((t) => t.id !== ticket.id);
               }
             }
 
             const existsIndex = prev.findIndex((t) => t.id === ticket.id);
 
-            // Si el ticket cambió a otro estado (por ejemplo, cerrado o resuelto), remover de este tab
-            if (status && ticket.status !== status) {
+            // Si el ticket cambió a otro estado, remover de este tab (excepto en "all")
+            const expectedStatus = status === "postponed" ? "closed" : status;
+            if (expectedStatus && expectedStatus !== "all" && ticket.status !== expectedStatus) {
               if (existsIndex !== -1) {
                 const updated = [...prev];
                 updated.splice(existsIndex, 1);
                 return updated;
               }
               return prev;
+            }
+            if (status === "postponed") {
+              const hasAplazado = Array.isArray(ticket.tags) && ticket.tags.some((t) => t.name === "APLAZADO");
+              if (!hasAplazado) {
+                if (existsIndex !== -1) {
+                  const updated = [...prev];
+                  updated.splice(existsIndex, 1);
+                  return updated;
+                }
+                return prev;
+              }
             }
 
             // Determinar el último mensaje fresco y fecha
@@ -402,23 +457,18 @@ const TicketsListCustom = (props) => {
     socket.on(`company-${companyId}-settings`, handleSettingsEvent);
 
     return () => {
-      if (status) {
-        socket.emit("leaveTickets", status);
-      }
       if (socketReloadTimer.current) {
         clearTimeout(socketReloadTimer.current);
       }
-      socket.off(`company-${companyId}-ticket`, handleSocketEvent);
-      socket.off(`company-${companyId}-appMessage`, handleSocketEvent);
-      socket.off(`company-${companyId}-contact`, handleContactEvent);
-      socket.off(`company-${companyId}-settings`, handleSettingsEvent);
+      socket.disconnect();
     };
-  }, [status, socketManager, showAll, searchParam]);
+  }, [status, socketManager, showAll, adminShowAll, searchParam]);
 
-  // Filtrado memoizado de tickets que no son de grupo, manteniendo fijados primero
+  // Filtrado memoizado de tickets (en "all" se incluyen también los grupos)
   const nonGroupTickets = useMemo(() => {
     return ticketsList
       .filter(ticket => {
+        if (status === "all") return true;
         const isGroupTicket = ticket.isGroup === true || ticket.isGroup === 'true';
         return !isGroupTicket;
       })
@@ -441,6 +491,17 @@ const TicketsListCustom = (props) => {
       setSelectedTicketIds((prev) => (prev.includes(initialId) ? prev : [...prev, initialId]));
     }
   };
+
+  useEffect(() => {
+    if (!enableSelection) return;
+    const onEnterSelection = () => {
+      setSelectionMode(true);
+    };
+    window.addEventListener("enter-ticket-selection-mode", onEnterSelection);
+    return () => {
+      window.removeEventListener("enter-ticket-selection-mode", onEnterSelection);
+    };
+  }, [enableSelection]);
 
   const handleToggleSelect = (id) => {
     setSelectedTicketIds((prev) =>

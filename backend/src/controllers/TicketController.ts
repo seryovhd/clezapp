@@ -21,10 +21,12 @@ type IndexQuery = {
   date: string;
   updatedAt?: string;
   showAll: string;
+  adminShowAll?: string;
   withUnreadMessages: string;
   queueIds: string;
   tags: string;
   users: string;
+  whatsappIds?: string;
 };
 
 interface TicketData {
@@ -36,6 +38,7 @@ interface TicketData {
   useIntegration: boolean;
   promptId: number;
   integrationId: number;
+  markAsRead?: boolean;
 }
 
 type IndexQueryReport = {
@@ -61,9 +64,11 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     updatedAt,
     searchParam,
     showAll,
+    adminShowAll,
     queueIds: queueIdsStringified,
     tags: tagIdsStringified,
     users: userIdsStringified,
+    whatsappIds: whatsappIdsStringified,
     withUnreadMessages
   } = req.query as IndexQuery;
 
@@ -73,6 +78,7 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
   let queueIds: number[] = [];
   let tagsIds: number[] = [];
   let usersIds: number[] = [];
+  let whatsappIds: number[] = [];
   // ✅ DEBUG EN TICKET CONTROLLER
   //console.log("=== DEBUG TICKET CONTROLLER ===");
   //console.log("queueIdsStringified:", queueIdsStringified);
@@ -99,15 +105,25 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     usersIds = JSON.parse(userIdsStringified);
   }
 
+  if (whatsappIdsStringified) {
+    try {
+      whatsappIds = JSON.parse(whatsappIdsStringified);
+    } catch (error) {
+      whatsappIds = [];
+    }
+  }
+
   const { tickets, count, hasMore } = await ListTicketsService({
     searchParam,
     tags: tagsIds,
     users: usersIds,
+    whatsappIds,
     pageNumber,
     status,
     date,
     updatedAt,
     showAll,
+    adminShowAll,
     userId,
     queueIds,
     withUnreadMessages,
@@ -147,6 +163,7 @@ export const kanban = async (req: Request, res: Response): Promise<Response> => 
     updatedAt,
     searchParam,
     showAll,
+    adminShowAll,
     queueIds: queueIdsStringified,
     tags: tagIdsStringified,
     users: userIdsStringified,

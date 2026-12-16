@@ -30,7 +30,12 @@ class ManagedSocket {
   
   on(event, callback) {
     if (event === "ready" || event === "connect") {
-      return this.socketManager.onReady(callback);
+      this.callbacks.push({ event: "ready", callback });
+      this.rawSocket.on("ready", callback);
+      if (this.socketManager.socketReady) {
+        callback();
+      }
+      return this.rawSocket;
     }
     this.callbacks.push({event, callback});
     return this.rawSocket.on(event, callback);

@@ -137,6 +137,8 @@ export default function Options(props) {
     const [loadingHideTicketTags, setLoadingHideTicketTags] = useState(false);
     const [ticketTagsMode, setTicketTagsMode] = useState("classic");
     const [loadingTicketTagsMode, setLoadingTicketTagsMode] = useState(false);
+    const [showQuickTagFilterBar, setShowQuickTagFilterBar] = useState("enabled");
+    const [loadingShowQuickTagFilterBar, setLoadingShowQuickTagFilterBar] = useState(false);
 
     const [ipixcType, setIpIxcType] = useState("");
     const [loadingIpIxcType, setLoadingIpIxcType] = useState(false);
@@ -206,6 +208,7 @@ export default function Options(props) {
             const CheckMsgIsGroup = settings.find((s) => s.key === "CheckMsgIsGroup");
             if (CheckMsgIsGroup) {
                 setCheckMsgIsGroupType(CheckMsgIsGroup.value);
+                localStorage.setItem("CheckMsgIsGroup", CheckMsgIsGroup.value);
             }
 
             const allowregister = settings.find((s) => s.key === "allowregister");
@@ -216,11 +219,13 @@ export default function Options(props) {
             const viewclosed = settings.find((s) => s.key === "viewclosed");
             if (viewclosed) {
                 setviewclosed(viewclosed.value);
+                localStorage.setItem("viewclosed", viewclosed.value);
             }
 
             const viewgroups = settings.find((s) => s.key === "viewgroups");
             if (viewgroups) {
                 setviewgroups(viewgroups.value);
+                localStorage.setItem("viewgroups", viewgroups.value);
             }
             // PARCHE 1.3.1 - RECORDAR AGENTE
             const rememberCustomerAgentSetting = settings.find((s) => s.key === "rememberCustomerAgent");
@@ -252,6 +257,11 @@ export default function Options(props) {
             if (ticketTagsModeSetting) {
                 setTicketTagsMode(ticketTagsModeSetting.value);
                 localStorage.setItem("ticketTagsMode", ticketTagsModeSetting.value);
+            }
+            const showQuickTagFilterBarSetting = settings.find((s) => s.key === "showQuickTagFilterBar");
+            if (showQuickTagFilterBarSetting) {
+                setShowQuickTagFilterBar(showQuickTagFilterBarSetting.value);
+                localStorage.setItem("showQuickTagFilterBar", showQuickTagFilterBarSetting.value);
             }
             {
                 /*Whaticket SaaS SAUDAÇÃO*/
@@ -421,6 +431,8 @@ export default function Options(props) {
             key: "viewclosed",
             value,
         });
+        localStorage.setItem("viewclosed", value);
+        window.dispatchEvent(new Event("settings-update"));
         toast.success("Operación actualizada con éxito.");
         setLoadingviewclosed(false);
     }
@@ -432,6 +444,8 @@ export default function Options(props) {
             key: "viewgroups",
             value,
         });
+        localStorage.setItem("viewgroups", value);
+        window.dispatchEvent(new Event("settings-update"));
         toast.success("Operación actualizada con éxito.");
         setLoadingviewgroups(false);
     }
@@ -511,6 +525,18 @@ export default function Options(props) {
         window.dispatchEvent(new Event("settings-update"));
         toast.success("Operación actualizada con éxito.");
         setLoadingTicketTagsMode(false);
+    }
+    async function handleShowQuickTagFilterBar(value) {
+        setShowQuickTagFilterBar(value);
+        setLoadingShowQuickTagFilterBar(true);
+        await update({
+            key: "showQuickTagFilterBar",
+            value,
+        });
+        localStorage.setItem("showQuickTagFilterBar", value);
+        window.dispatchEvent(new Event("settings-update"));
+        toast.success("Operación actualizada con éxito.");
+        setLoadingShowQuickTagFilterBar(false);
     }
     async function handleSendGreetingMessageOneQueues(value) {
         setSendGreetingMessageOneQueues(value);
@@ -597,11 +623,10 @@ export default function Options(props) {
             key: "CheckMsgIsGroup",
             value,
         });
+        localStorage.setItem("CheckMsgIsGroup", value);
+        window.dispatchEvent(new Event("settings-update"));
         toast.success("Operación actualizada con éxito.");
-        setCheckMsgIsGroupType(false);
-        /*     if (typeof scheduleTypeChanged === "function") {
-          scheduleTypeChanged(value);
-        } */
+        setCheckMsgIsGroup(false);
     }
 
     {
@@ -1036,6 +1061,25 @@ export default function Options(props) {
                             <MenuItem value="both">Ambas a la vez</MenuItem>
                         </Select>
                         <FormHelperText>{loadingTicketTagsMode && "Actualizando..."}</FormHelperText>
+                    </FormControl>
+                </Grid>
+                {/* BARRA HORIZONTAL DE FILTRO RÁPIDO DE ETIQUETAS EN TICKETS */}
+                <Grid xs={12} sm={12} md={4} item>
+                    <FormControl className={classes.selectContainer}>
+                        <InputLabel id="showQuickTagFilterBar-label">
+                            Barra Horizontal de Etiquetas (/tickets)
+                        </InputLabel>
+                        <Select
+                            labelId="showQuickTagFilterBar-label"
+                            value={showQuickTagFilterBar}
+                            onChange={async (e) => {
+                                handleShowQuickTagFilterBar(e.target.value);
+                            }}
+                        >
+                            <MenuItem value="enabled">Activada</MenuItem>
+                            <MenuItem value="disabled">Desactivada</MenuItem>
+                        </Select>
+                        <FormHelperText>{loadingShowQuickTagFilterBar && "Actualizando..."}</FormHelperText>
                     </FormControl>
                 </Grid>
             </Grid>
