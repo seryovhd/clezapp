@@ -319,10 +319,10 @@ const TicketsListCustom = (props) => {
             }
 
             if (!showAllRef.current) {
-              if (status === "open" && ticket.userId !== user?.id) {
+              if ((status === "open" || status === "closed") && ticket.userId !== user?.id) {
                 return prev.filter((t) => t.id !== ticket.id);
               }
-              if (status !== "open" && status !== "group" && ticket.userId && ticket.userId !== user?.id) {
+              if (status !== "open" && status !== "closed" && status !== "group" && ticket.userId && ticket.userId !== user?.id) {
                 return prev.filter((t) => t.id !== ticket.id);
               }
             }

@@ -59,12 +59,15 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, on
   }, []);
 
   useEffect(() => {
+    if (!modalOpen) return;
     setLoading(true);
     const delayDebounceFn = setTimeout(() => {
       const fetchContacts = async () => {
         api
           .get(`/whatsapp`, { params: { companyId, session: 0 } })
-          .then(({ data }) => setWhatsapps(data));
+          .then(({ data }) => {
+            if (isMounted.current) setWhatsapps(data);
+          });
       };
 
       if (whatsappId !== null && whatsappId !== undefined) {
@@ -76,21 +79,25 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, on
       }
       fetchContacts();
       setLoading(false);
-    }, 500);
+    }, 200);
     return () => clearTimeout(delayDebounceFn);
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modalOpen])
 
   useEffect(() => {
+    if (!modalOpen) return;
     if (isMounted.current) {
       const loadQueues = async () => {
         const list = await findAllQueues();
-        setAllQueues(list);
-        setQueues(list);
+        if (isMounted.current) {
+          setAllQueues(list);
+          setQueues(list);
+        }
       };
       loadQueues();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [modalOpen]);
 
   useEffect(() => {
     if (!modalOpen || searchParam.length < 3) {

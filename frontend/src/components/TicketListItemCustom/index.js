@@ -834,7 +834,10 @@ const TicketListItemCustom = ({
               size="small"
               loading={loading}
               style={{ color: blue[500] }}
-              onClick={(e) => handleReopenTicket(ticket.id)}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleReopenTicket(ticket.id);
+              }}
             />
           </Tooltip>
         );
@@ -852,39 +855,47 @@ const TicketListItemCustom = ({
 
   return (
     <>
-      <TransferTicketModal
-        modalOpen={transferTicketModalOpen}
-        onClose={handleCloseTransferModal}
-        ticketid={ticket.id}
-      />
+      {transferTicketModalOpen && (
+        <TransferTicketModal
+          modalOpen={transferTicketModalOpen}
+          onClose={handleCloseTransferModal}
+          ticketid={ticket.id}
+        />
+      )}
 
-      <ScheduleModal
-        open={postponeModalOpen}
-        onClose={() => setPostponeModalOpen(false)}
-        contactId={ticket.contact?.id}
-        onScheduleSaved={async () => {
-          try {
-            await api.post(`/tickets/${ticket.id}/postpone`);
-          } catch (err) {
-            toastError(err);
-          }
-        }}
-      />
+      {postponeModalOpen && (
+        <ScheduleModal
+          open={postponeModalOpen}
+          onClose={() => setPostponeModalOpen(false)}
+          contactId={ticket.contact?.id}
+          onScheduleSaved={async () => {
+            try {
+              await api.post(`/tickets/${ticket.id}/postpone`);
+            } catch (err) {
+              toastError(err);
+            }
+          }}
+        />
+      )}
 
-      <ConfirmationModal
-        title={`¿Eliminar ticket de ${ticket.contact?.name || "este contacto"}?`}
-        open={confirmDeleteOpen}
-        onClose={() => setConfirmDeleteOpen(false)}
-        onConfirm={() => handleDeleteTicket(ticket.id)}
-      >
-        Esta acción eliminará el ticket permanentemente. ¿Deseas continuar?
-      </ConfirmationModal>
+      {confirmDeleteOpen && (
+        <ConfirmationModal
+          title={`¿Eliminar ticket de ${ticket.contact?.name || "este contacto"}?`}
+          open={confirmDeleteOpen}
+          onClose={() => setConfirmDeleteOpen(false)}
+          onConfirm={() => handleDeleteTicket(ticket.id)}
+        >
+          Esta acción eliminará el ticket permanentemente. ¿Deseas continuar?
+        </ConfirmationModal>
+      )}
 
-      <TicketMessagesDialog
-        open={openTicketMessageDialog}
-        onClose={() => setOpenTicketMessageDialog(false)}
-        ticketId={ticket.id}
-      />
+      {openTicketMessageDialog && (
+        <TicketMessagesDialog
+          open={openTicketMessageDialog}
+          onClose={() => setOpenTicketMessageDialog(false)}
+          ticketId={ticket.id}
+        />
+      )}
 
       <ListItem
         button
@@ -1133,7 +1144,10 @@ const TicketListItemCustom = ({
                 <ReplayIcon
                   className={classes.actionIcon}
                   style={{ color: blue[500], cursor: "pointer" }}
-                  onClick={() => handleReopenTicket(ticket.id)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleReopenTicket(ticket.id);
+                  }}
                 />
               </Tooltip>
             )}

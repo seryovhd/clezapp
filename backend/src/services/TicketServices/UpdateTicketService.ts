@@ -171,11 +171,6 @@ const UpdateTicketService = async ({
       ticketTraking.finishedAt = moment().toDate();
       ticketTraking.whatsappId = ticket.whatsappId;
       ticketTraking.userId = ticket.userId;
-
-      if (!shouldKeepAgent) {
-        userId = null;
-        queueId = null;
-      }
     }
 
     if (queueId !== undefined && queueId !== null) {

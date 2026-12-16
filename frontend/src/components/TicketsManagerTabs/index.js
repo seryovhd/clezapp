@@ -1740,14 +1740,25 @@ const TicketsManagerTabs = () => {
           <TicketsList
             status="closed"
             isActive={activeTab === "closed"}
-            showAll={getShowAllValue() || isAdmin || hasAllTicket}
+            showAll={getShowAllValue() || hasOtherOrMultiUserFilter}
             adminShowAll={getShowAllValue()}
             selectedQueueIds={effectiveQueueIds}
             whatsappIds={selectedWhatsappIds}
-            users={isAdmin ? selectedUserIds : undefined}
+            users={
+              isAdmin
+                ? selectedUserIds.length > 0
+                  ? selectedUserIds
+                  : getShowAllValue()
+                  ? []
+                  : user?.id
+                  ? [user.id]
+                  : []
+                : user?.id
+                ? [user.id]
+                : []
+            }
             searchParam={debouncedSearch}
             tags={buildCombinedTags("closed")}
-            updateCount={() => {}}
             style={applyPanelStyle("closed")}
           />
         )}
@@ -1776,7 +1787,6 @@ const TicketsManagerTabs = () => {
             users={isAdmin ? selectedUserIds : undefined}
             searchParam={debouncedSearch}
             tags={buildCombinedTags("postponed")}
-            updateCount={() => {}}
             style={applyPanelStyle("postponed")}
           />
         )}
@@ -1793,7 +1803,6 @@ const TicketsManagerTabs = () => {
             searchParam={debouncedSearch}
             tags={buildCombinedTags("all")}
             withUnreadMessages={getQuickFilterForTab("all") === "unread"}
-            updateCount={() => {}}
             style={applyPanelStyle("all")}
           />
         )}
