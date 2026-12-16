@@ -271,7 +271,7 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, on
                     return "Seleccione una conexión"
                   }
                   const whatsapp = whatsapps.find(w => w.id === selectedWhatsapp)
-                  return whatsapp.name
+                  return whatsapp?.name || "Seleccione una conexión"
                 }}
               >
                 {whatsapps?.length > 0 &&
