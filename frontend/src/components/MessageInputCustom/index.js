@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useContext, useRef, useMemo } from "react";
-import withWidth, { isWidthUp } from "@material-ui/core/withWidth";
+import withWidth from "@material-ui/core/withWidth";
 import Picker from "@emoji-mart/react";
 import data from "@emoji-mart/data";
 import MicRecorder from "mic-recorder-to-mp3";
 import clsx from "clsx";
-import { isNil } from "lodash";
 import { Reply, ChevronLeft, ChevronRight, Message, TrendingUp, Edit as EditIcon, AttachFile as AttachFileIcon, ExpandLess as ExpandLessIcon, ExpandMore as ExpandMoreIcon } from "@material-ui/icons";
 import { makeStyles, useTheme } from "@material-ui/core/styles";
 import Paper from "@material-ui/core/Paper";
@@ -21,7 +20,6 @@ import MicIcon from "@material-ui/icons/Mic";
 import CheckCircleOutlineIcon from "@material-ui/icons/CheckCircleOutline";
 import HighlightOffIcon from "@material-ui/icons/HighlightOff";
 import { Collapse, FormControlLabel, Switch, ClickAwayListener } from "@material-ui/core";
-import { isString, isEmpty, isObject, has } from "lodash";
 import AddIcon from "@material-ui/icons/Add";
 import ImageIcon from "@material-ui/icons/Image";
 import DescriptionIcon from "@material-ui/icons/Description";
@@ -31,7 +29,6 @@ import MenuItem from "@material-ui/core/MenuItem";
 import ListItemIcon from "@material-ui/core/ListItemIcon";
 import ListItemText from "@material-ui/core/ListItemText";
 import Button from "@material-ui/core/Button";
-import Box from "@material-ui/core/Box";
 
 import { i18n } from "../../translate/i18n";
 import api from "../../services/api";
@@ -516,34 +513,8 @@ const EmojiOptions = (props) => {
   );
 };
 
-const SignSwitch = (props) => {
-  const { width, setSignMessage, signMessage } = props;
-
-  if (isWidthUp("md", width)) {
-    return (
-      <FormControlLabel
-        style={{ marginRight: 7, color: "gray" }}
-        label={i18n.t("messagesInput.signMessage")}
-        labelPlacement="start"
-        control={
-          <Switch
-            size="small"
-            checked={signMessage}
-            onChange={(e) => {
-              setSignMessage(e.target.checked);
-            }}
-            name="showAllTickets"
-            color="primary"
-          />
-        }
-      />
-    );
-  }
-  return null;
-};
-
 const FileInput = (props) => {
-  const { handleChangeMedias, disableOption, setMedias } = props;
+  const { handleChangeMedias, disableOption } = props;
   const classes = useStyles();
   const [showOptions, setShowOptions] = useState(false);
   const fileInputRef = useRef(null);
@@ -691,7 +662,6 @@ const ActionButtons = (props) => {
     handleSendMessage,
     handleCancelAudio,
     handleUploadAudio,
-    handleStartRecording,
     handleOpenModalForward,
     showSelectMessageCheckbox,
     is24HoursExceeded = false
@@ -773,7 +743,6 @@ const CustomInput = (props) => {
     handleSendMessage,
     handleInputPaste,
     disableOption,
-    replyingMessage,
     sendPrivate,
     floatingOpen,
     onFloatingKeyDown
@@ -1324,31 +1293,6 @@ const MessageInputCustom = (props) => {
     if (e.clipboardData.files[0]) {
       setMedias([e.clipboardData.files[0]]);
     }
-  };
-
-  const handleUploadQuickMessageMedia = async (blob, message) => {
-    setLoading(true);
-    try {
-      const extension = blob.type.split("/")[1];
-      const formData = new FormData();
-      const filename = `${new Date().getTime()}.${extension}`;
-      formData.append("medias", blob, filename);
-      formData.append("body", message);
-      formData.append("fromMe", true);
-      //console.log(`ENVIO A BACK CON ARCHIVO:: ${ticketId} -- `, channelType ," -- ",formData);
-      // PARCHE 1.3 - HUB
-
-      if (["whatsapp_business", "baileys", "evolution", "whatsapp", "facebook_messenger"].includes(channelType)) {
-        await api.post(`/messages/${ticketId}`, formData);
-      } else {
-        await api.post(`/hub-message/${ticketId}`, formData);
-      }
-      // PARCHE 1.3 - HUB FIN
-    } catch (err) {
-      toastError(err);
-      setLoading(false);
-    }
-    setLoading(false);
   };
 
   const handleQuickMessageClick = async (message) => {

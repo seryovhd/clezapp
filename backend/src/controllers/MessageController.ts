@@ -1,10 +1,13 @@
 import { Request, Response } from "express";
+import { Op } from "sequelize";
 import AppError from "../errors/AppError";
 import formatBody from "../helpers/Mustache";
 import SetTicketMessagesAsRead from "../helpers/SetTicketMessagesAsRead";
 import { getIO } from "../libs/socket";
 import Ticket from "../models/Ticket";
 import Message from "../models/Message";
+import TicketNote from "../models/TicketNote";
+import Contact from "../models/Contact";
 import Queue from "../models/Queue";
 import User from "../models/User";
 import Whatsapp from "../models/Whatsapp";
@@ -261,11 +264,13 @@ export const remove = async (req: Request, res: Response): Promise<Response> => 
   const io = getIO();
   const fullTicket = await ShowTicketService(message.ticketId, companyId);
 
-  io.to(String(message.ticketId)).emit(`company-${companyId}-appMessage`, {
-    action: "update",
-    message,
-    ticket: fullTicket
-  });
+  io.to(String(message.ticketId))
+    .to(`company-${companyId}-mainchannel`)
+    .emit(`company-${companyId}-appMessage`, {
+      action: "update",
+      message,
+      ticket: fullTicket
+    });
 
   return res.send();
 };
@@ -616,3 +621,189 @@ function getMediaTypeFromFile(mimetype: string): string {
   if (mimetype.startsWith('audio/')) return 'audio';
   return 'file';
 }
+
+export const starMessages = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  const messageIds: string[] = Array.isArray(req.body?.messageIds)
+    ? req.body.messageIds.map((id: any) => String(id)).filter(Boolean)
+    : [];
+  const isStarred = req.body?.isStarred !== false;
+
+  if (messageIds.length === 0) {
+    return res.status(400).json({ error: "No se enviaron mensajes válidos" });
+  }
+
+  await Message.update(
+    { isStarred },
+    { where: { id: { [Op.in]: messageIds }, companyId } }
+  );
+
+  const updatedMessages = await Message.findAll({
+    where: { id: { [Op.in]: messageIds }, companyId },
+    include: [
+      "contact",
+      { model: Ticket, as: "ticket", include: ["contact", "queue"] },
+      { model: Message, as: "quotedMsg", include: ["contact"] }
+    ]
+  });
+
+  const io = getIO();
+  for (const msg of updatedMessages) {
+    const tId = msg.ticketId ? String(msg.ticketId) : "";
+    if (tId) {
+      io.to(tId)
+        .to(`company-${companyId}-mainchannel`)
+        .emit(`company-${companyId}-appMessage`, {
+          action: "update",
+          message: msg,
+          ticket: msg.ticket,
+          contact: msg.ticket?.contact
+        });
+    }
+  }
+
+  return res.status(200).json({
+    updatedIds: updatedMessages.map(m => m.id),
+    isStarred
+  });
+};
+
+export const contactHistory = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  const contactId = Number(req.params.contactId);
+  const type = String(req.query.type || "starred");
+  const mediaFilter = String(req.query.mediaFilter || "all");
+  const pageNumber = Math.max(1, Number(req.query.pageNumber) || 1);
+  const limit = 20;
+  const offset = limit * (pageNumber - 1);
+
+  if (!Number.isInteger(contactId) || contactId <= 0) {
+    return res.status(400).json({ error: "Contacto inválido" });
+  }
+
+  const contact = await Contact.findOne({ where: { id: contactId, companyId } });
+  if (!contact) {
+    return res.status(404).json({ error: "Contacto no encontrado" });
+  }
+
+  const tickets = await Ticket.findAll({
+    where: { contactId, companyId },
+    attributes: ["id"]
+  });
+  const ticketIds = tickets.map(t => t.id);
+
+  if (type === "notes") {
+    const [notesRows, privateMsgs] = await Promise.all([
+      TicketNote.findAll({
+        where: ticketIds.length > 0
+          ? { [Op.or]: [{ contactId }, { ticketId: { [Op.in]: ticketIds } }] }
+          : { contactId },
+        include: [{ model: User, as: "user", attributes: ["id", "name"] }],
+        order: [["createdAt", "DESC"]]
+      }),
+      ticketIds.length > 0
+        ? Message.findAll({
+            where: {
+              ticketId: { [Op.in]: ticketIds },
+              companyId,
+              isPrivate: true,
+              isDeleted: false
+            },
+            include: [{ model: Contact, as: "contact", attributes: ["id", "name"] }],
+            order: [["createdAt", "DESC"]]
+          })
+        : Promise.resolve([])
+    ]);
+
+    const combined = [
+      ...notesRows.map((n: any) => ({
+        id: `note-${n.id}`,
+        rawId: n.id,
+        kind: "note",
+        body: n.note,
+        ticketId: n.ticketId,
+        userName: n.user?.name || "Usuario",
+        createdAt: n.createdAt
+      })),
+      ...privateMsgs.map((m: any) => ({
+        id: `msg-${m.id}`,
+        rawId: m.id,
+        kind: "private",
+        body: m.body,
+        ticketId: m.ticketId,
+        userName: "Mensaje privado",
+        createdAt: m.createdAt
+      }))
+    ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    const paged = combined.slice(offset, offset + limit);
+    return res.json({
+      items: paged,
+      count: combined.length,
+      hasMore: offset + paged.length < combined.length
+    });
+  }
+
+  if (ticketIds.length === 0) {
+    return res.json({ items: [], count: 0, hasMore: false });
+  }
+
+  if (type === "starred") {
+    const { count, rows } = await Message.findAndCountAll({
+      where: {
+        ticketId: { [Op.in]: ticketIds },
+        companyId,
+        isStarred: true,
+        isDeleted: false
+      },
+      include: [{ model: Contact, as: "contact", attributes: ["id", "name"] }],
+      order: [["createdAt", "DESC"]],
+      limit,
+      offset
+    });
+    return res.json({
+      items: rows,
+      count,
+      hasMore: offset + rows.length < count
+    });
+  }
+
+  // type === "media" (fotos, videos, audios y documentos; excluye stickers)
+  let mediaTypeCondition: any;
+  if (mediaFilter === "image") {
+    mediaTypeCondition = "image";
+  } else if (mediaFilter === "video") {
+    mediaTypeCondition = "video";
+  } else if (mediaFilter === "audio") {
+    mediaTypeCondition = "audio";
+  } else if (mediaFilter === "document") {
+    mediaTypeCondition = {
+      [Op.notIn]: ["image", "video", "audio", "sticker", "chat", "reactionMessage", "call_log", "locationMessage", "contactMessage", "vcard"]
+    };
+  } else {
+    mediaTypeCondition = {
+      [Op.notIn]: ["sticker", "chat", "reactionMessage", "call_log", "locationMessage", "contactMessage", "vcard"]
+    };
+  }
+
+  const { count, rows } = await Message.findAndCountAll({
+    where: {
+      ticketId: { [Op.in]: ticketIds },
+      companyId,
+      isDeleted: false,
+      mediaUrl: {
+        [Op.and]: [{ [Op.ne]: null }, { [Op.ne]: "" }]
+      },
+      mediaType: mediaTypeCondition
+    },
+    order: [["createdAt", "DESC"]],
+    limit,
+    offset
+  });
+
+  return res.json({
+    items: rows,
+    count,
+    hasMore: offset + rows.length < count
+  });
+};

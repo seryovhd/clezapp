@@ -42,7 +42,7 @@ const NoteSchema = Yup.object().shape({
 		.min(2, "Too Short!")
 		.required("Required")
 });
-export function ContactNotes ({ ticket }) {
+export function ContactNotes ({ ticket, hideList = false }) {
     const { id: ticketId, contactId } = ticket
     const classes = useStyles()
     const [newNote, setNewNote] = useState({ note: "" });
@@ -80,6 +80,7 @@ export function ContactNotes ({ ticket }) {
             })
             await loadNotes()
             setNewNote({ note: '' })
+            window.dispatchEvent(new CustomEvent("ticket-notes-updated", { detail: { contactId, ticketId } }))
             toast.success('¡Observación añadida con éxito!');
         } catch (e) {
             toast.error(e)
@@ -97,6 +98,7 @@ export function ContactNotes ({ ticket }) {
         try {
             await deleteNote(selectedNote.id)
             await loadNotes()
+            window.dispatchEvent(new CustomEvent("ticket-notes-updated", { detail: { contactId, ticketId } }))
             setSelectedNote({})
             toast.success('¡Observación eliminada con éxito!');
         } catch (e) {
@@ -166,7 +168,7 @@ export function ContactNotes ({ ticket }) {
                                     fullWidth
                                 />
                             </Grid>
-                            { notes.length > 0 && (
+                            { !hideList && notes.length > 0 && (
                                 <Grid xs={12} item>
                                     <List className={classes.list}>
                                         { renderNoteList() }

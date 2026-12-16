@@ -147,6 +147,18 @@ const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl }) => {
 		handleClose();
 	};
 
+	const handleToggleStarMessage = async () => {
+		try {
+			await api.post("/messages/star", {
+				messageIds: [message.id],
+				isStarred: !message.isStarred
+			});
+			handleClose();
+		} catch (err) {
+			toastError(err);
+		}
+	};
+
 	return (
 		<>
 			<ForwardModal
@@ -198,6 +210,12 @@ const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl }) => {
 					: [
 						<MenuItem key="forward" onClick={handleSetShowSelectCheckbox}>
 						{i18n.t("messageOptionsMenu.forward")}
+						</MenuItem>,
+						<MenuItem key="select" onClick={handleSetShowSelectCheckbox}>
+						Seleccionar mensajes
+						</MenuItem>,
+						<MenuItem key="star" onClick={handleToggleStarMessage}>
+						{message.isStarred ? "Quitar destacado" : "Destacar mensaje"}
 						</MenuItem>,
 						message.fromMe && (
 						<MenuItem key="edit" onClick={handleOpenEditMessageModal}>

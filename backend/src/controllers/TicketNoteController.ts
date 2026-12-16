@@ -79,10 +79,19 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     const fullNote = await TicketNote.findByPk(ticketNote.id, { include: ["user"] });
     const io = getIO();
     if (newTicketNote.ticketId) {
-      io.to(newTicketNote.ticketId.toString()).emit(`company-${companyId}-ticketNote`, {
+      io.to(newTicketNote.ticketId.toString())
+        .to(`company-${companyId}-mainchannel`)
+        .emit(`company-${companyId}-ticketNote`, {
+          action: "create",
+          ticketNote: fullNote || ticketNote,
+          ticketId: Number(newTicketNote.ticketId),
+          contactId: Number(newTicketNote.contactId) || undefined
+        });
+    } else {
+      io.to(`company-${companyId}-mainchannel`).emit(`company-${companyId}-ticketNote`, {
         action: "create",
         ticketNote: fullNote || ticketNote,
-        ticketId: Number(newTicketNote.ticketId)
+        contactId: Number(newTicketNote.contactId) || undefined
       });
     }
     return res.status(200).json(fullNote || ticketNote);
@@ -130,7 +139,27 @@ export const remove = async (
     throw new AppError("ERR_NO_PERMISSION", 403);
   }
 
+  const { companyId } = req.user;
+  let existingNote: TicketNote | null = null;
+  try {
+    existingNote = await ShowTicketNoteService(id);
+  } catch (e) {
+    existingNote = null;
+  }
+
   await DeleteTicketNoteService(id);
+
+  const io = getIO();
+  const emitter = existingNote?.ticketId
+    ? io.to(String(existingNote.ticketId)).to(`company-${companyId}-mainchannel`)
+    : io.to(`company-${companyId}-mainchannel`);
+
+  emitter.emit(`company-${companyId}-ticketNote`, {
+    action: "delete",
+    noteId: Number(id),
+    ticketId: existingNote?.ticketId ? Number(existingNote.ticketId) : undefined,
+    contactId: existingNote?.contactId ? Number(existingNote.contactId) : undefined
+  });
 
   return res.status(200).json({ message: "Observação removida" });
 };

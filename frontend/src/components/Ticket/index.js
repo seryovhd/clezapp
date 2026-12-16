@@ -37,7 +37,6 @@ import { TagsContainer } from "../TagsContainer";
 import TicketActionButtons from "../TicketActionButtonsCustom";
 import TicketHeader from "../TicketHeader";
 import TicketInfo from "../TicketInfo";
-import LockOutlinedIcon from "@material-ui/icons/LockOutlined";
 
 const drawerWidth = 320;
 

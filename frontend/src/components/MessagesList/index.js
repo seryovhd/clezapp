@@ -22,6 +22,7 @@
  * - Modo selección múltiple de mensajes (`ForwardMessageContext`)
  */
 import React, { useState, useEffect, useReducer, useRef, useContext } from "react";
+import { toast } from "react-toastify";
 import { isSameDay, parseISO, format } from "date-fns";
 import clsx from "clsx";
 import { green } from "@material-ui/core/colors";
@@ -34,6 +35,8 @@ import {
   Badge,
   Fade,
 } from "@material-ui/core";
+import StarIcon from "@material-ui/icons/Star";
+import CloseIcon from "@material-ui/icons/Close";
 import {
   AccessTime,
   Block,
@@ -619,15 +622,54 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
   const [loading, setLoading] = useState(false);
   const messagesContainerRef = useRef(null);
   const lastMessageRef = useRef(null);
-  const [contactPresence, setContactPresence] = useState("available");
+  const contactPresence = "available";
   const [selectedMessage, setSelectedMessage] = useState({});
   const [anchorEl, setAnchorEl] = useState(null);
   const messageOptionsMenuOpen = Boolean(anchorEl);
   const currentTicketId = useRef(ticketId);
-  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
   const socketManager = useContext(SocketContext);
   const { setReplyingMessage } = useContext(ReplyMessageContext);
-  const { showSelectMessageCheckbox } = useContext(ForwardMessageContext);
+  const {
+    showSelectMessageCheckbox,
+    setShowSelectMessageCheckbox,
+    selectedMessages,
+    setSelectedMessages,
+  } = useContext(ForwardMessageContext);
+
+  const handleBulkStarMessages = async (isStarred) => {
+    const ids = (selectedMessages || []).map((m) => m.id).filter(Boolean);
+    if (ids.length === 0) return;
+    try {
+      await api.post("/messages/star", { messageIds: ids, isStarred });
+      setSelectedMessages([]);
+      setShowSelectMessageCheckbox(false);
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  useEffect(() => {
+    const onScrollToMessage = (e) => {
+      const targetId = e?.detail?.messageId;
+      if (!targetId) return;
+      const el = document.getElementById(`msg-${targetId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        const prevShadow = el.style.boxShadow;
+        const prevTransition = el.style.transition;
+        el.style.transition = "box-shadow 0.25s ease";
+        el.style.boxShadow = "0 0 0 3px #f59e0b";
+        setTimeout(() => {
+          el.style.boxShadow = prevShadow;
+          el.style.transition = prevTransition;
+        }, 1600);
+      } else {
+        toast.info("Este mensaje pertenece a una conversación anterior o a páginas previas.");
+      }
+    };
+    window.addEventListener("scroll-to-message", onScrollToMessage);
+    return () => window.removeEventListener("scroll-to-message", onScrollToMessage);
+  }, []);
 
   const isInitialLoad = useRef(true);
 
@@ -1020,7 +1062,6 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
   const renderNumberTicket = (message, index) => {
     if (index < messagesList.length && index > 0) {
       let messageTicket = message.ticketId;
-      let connectionName = message.ticket?.whatsapp?.name;
       let previousMessageTicket = messagesList[index - 1].ticketId;
 
       if (messageTicket !== previousMessageTicket) {
@@ -1220,6 +1261,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
                   )}
                 </div>
                 <div
+                  id={`msg-${message.id}`}
                   className={classes.messageLeft}
                   style={isStickerMessage(message) ? { backgroundColor: "transparent", boxShadow: "none", padding: 0 } : undefined}
                   title={message.queueId && message.queue?.name}
@@ -1308,6 +1350,16 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
                     )}
 
                     <span className={classes.timestamp}>
+                      {message.isStarred && (
+                        <StarIcon
+                          style={{
+                            fontSize: 13,
+                            color: "#f59e0b",
+                            marginRight: 3,
+                            verticalAlign: "middle",
+                          }}
+                        />
+                      )}
                       {message.isEdited ? "Editada " + format(parseISO(message.createdAt), "HH:mm") : format(parseISO(message.createdAt), "HH:mm")}
                     </span>
 
@@ -1350,6 +1402,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
               {renderNumberTicket(message, index)}
               {renderMessageDivider(message, index)}
               <div
+                id={`msg-${message.id}`}
                 className={message.isPrivate ? classes.messageRightPrivate : classes.messageRight}
                 style={isStickerMessage(message) ? { backgroundColor: "transparent", boxShadow: "none", padding: 0 } : undefined}
                 onDoubleClick={(e) => hanldeReplyMessage(e, message)}
@@ -1451,6 +1504,16 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
 
                   {/* Timestamp y ACK solo si no es eliminado */}
                   <span className={classes.timestamp}>
+                    {message.isStarred && (
+                      <StarIcon
+                        style={{
+                          fontSize: 13,
+                          color: "#f59e0b",
+                          marginRight: 3,
+                          verticalAlign: "middle",
+                        }}
+                      />
+                    )}
                     {message.isEdited
                       ? "Editada " + format(parseISO(message.createdAt), "HH:mm")
                       : format(parseISO(message.createdAt), "HH:mm")}
@@ -1503,6 +1566,57 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
         menuOpen={messageOptionsMenuOpen}
         handleClose={handleCloseMessageOptionsMenu}
       />
+      {showSelectMessageCheckbox && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            padding: "6px 12px",
+            backgroundColor: "rgba(0, 168, 132, 0.12)",
+            borderBottom: "1px solid rgba(0, 168, 132, 0.25)",
+            zIndex: 10,
+          }}
+        >
+          <span style={{ fontSize: "0.8rem", fontWeight: 600 }}>
+            {(selectedMessages || []).length} seleccionado(s)
+          </span>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <Button
+              size="small"
+              variant="contained"
+              color="primary"
+              startIcon={<StarIcon style={{ fontSize: 15, color: "#fde047" }} />}
+              disabled={!selectedMessages || selectedMessages.length === 0}
+              onClick={() => handleBulkStarMessages(true)}
+              style={{ textTransform: "none", fontSize: "0.75rem", padding: "3px 10px" }}
+            >
+              Destacar
+            </Button>
+            <Button
+              size="small"
+              variant="outlined"
+              color="primary"
+              disabled={!selectedMessages || selectedMessages.length === 0}
+              onClick={() => handleBulkStarMessages(false)}
+              style={{ textTransform: "none", fontSize: "0.75rem", padding: "3px 10px" }}
+            >
+              Quitar ⭐
+            </Button>
+            <IconButton
+              size="small"
+              onClick={() => {
+                setSelectedMessages([]);
+                setShowSelectMessageCheckbox(false);
+              }}
+              aria-label="Cancelar selección"
+            >
+              <CloseIcon fontSize="small" />
+            </IconButton>
+          </div>
+        </div>
+      )}
       <div
         ref={messagesContainerRef}
         id="messagesList"

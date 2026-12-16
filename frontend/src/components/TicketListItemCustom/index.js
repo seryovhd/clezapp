@@ -2,7 +2,6 @@ import React, { useContext, useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import { format, isSameDay, parseISO } from "date-fns";
 import { useHistory, useParams } from "react-router-dom";
-import Avatar from "@material-ui/core/Avatar";
 import Badge from "@material-ui/core/Badge";
 import Box from "@material-ui/core/Box";
 import Divider from "@material-ui/core/Divider";
@@ -16,7 +15,6 @@ import { makeStyles } from "@material-ui/core/styles";
 import { i18n } from "../../translate/i18n";
 import { Tooltip } from "@material-ui/core";
 import { v4 as uuidv4 } from "uuid";
-import VisibilityIcon from "@material-ui/icons/Visibility";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { TicketsContext } from "../../context/Tickets/TicketsContext";
 import toastError from "../../errors/toastError";
@@ -24,15 +22,8 @@ import api from "../../services/api";
 import ButtonWithSpinner from "../ButtonWithSpinner";
 import TicketMessagesDialog from "../TicketMessagesDialog";
 import MarkdownWrapper from "../MarkdownWrapper";
-import AndroidIcon from "@material-ui/icons/Android";
-import CheckIcon from "@material-ui/icons/Check";
-import CloseIcon from "@material-ui/icons/Close";
 import ReplayIcon from "@material-ui/icons/Replay";
-import TransferWithinAStationIcon from "@material-ui/icons/TransferWithinAStation";
 import WhatsAppIcon from "@material-ui/icons/WhatsApp";
-import FaceIcon from "@material-ui/icons/Face";
-import { getInitials } from "../../helpers/getInitials";
-import { generateColor } from "../../helpers/colorGenerator";
 import TransferTicketModal from "../TransferTicketModalCustom";
 import ScheduleModal from "../ScheduleModal";
 import ConfirmationModal from "../ConfirmationModal";
@@ -51,20 +42,10 @@ import BookmarkBorderIcon from "@material-ui/icons/BookmarkBorder";
 import BookmarkIcon from "@material-ui/icons/Bookmark";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import CheckBoxOutlinedIcon from "@material-ui/icons/CheckBoxOutlined";
-import CheckCircleOutlineIcon from "@material-ui/icons/CheckCircleOutline";
 import ContactTag from "../ContactTag";
 import { AvatarWithPreview } from "../ProfilePicModal";
 import { recentMessagesCache, setTicketMessagesCache } from "../MessagesList";
 import { getTicketDraft, subscribeToDraftChanges } from "../../helpers/ticketDrafts";
-const iconContainerStyle = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  width: "30px",
-  height: "30px",
-  borderRadius: "50%",
-  position: "relative",
-};
 const useStyles = makeStyles((theme) => ({
   ticket: {
     position: "relative",
@@ -481,8 +462,6 @@ const TicketListItemCustom = ({
   const [loading, setLoading] = useState(false);
   const [ticketUser, setTicketUser] = useState(ticket?.user?.name || "");
   const lastTagsRef = useRef(Array.isArray(ticket?.tags) ? ticket.tags : []);
-  const [tag, setTag] = useState([]);
-  const [whatsAppName, setWhatsAppName] = useState(null);
   const [showWaitTime, setShowWaitTime] = useState(
     () => localStorage.getItem("showTicketWaitTime") || "disabled"
   );
@@ -568,12 +547,6 @@ const TicketListItemCustom = ({
     unavailable: "Desconectado",
   };
 
-  const truncateText = (text, maxLength) => {
-    if (!text) return "";
-    if (text.length <= maxLength) return text;
-    return `${text.substring(0, maxLength)}...`;
-  };
-
   const formatLastMessage = (lastMsg) => {
     if (!lastMsg || lastMsg === "-") return "📷 Archivo";
     if (lastMsg === "Archivo de medios") return "📷 Imagen";
@@ -584,7 +557,6 @@ const TicketListItemCustom = ({
     if (ticket.userId && ticket.user) {
       setTicketUser(ticket.user?.name);
     }
-    setTag(ticket?.tags);
 
     if (Array.isArray(ticket?.tags)) {
       lastTagsRef.current = ticket.tags;
@@ -599,13 +571,6 @@ const TicketListItemCustom = ({
   }, [ticket]);
 
   const tagsToRender = Array.isArray(ticket?.tags) ? ticket.tags : lastTagsRef.current;
-  const getTimeLabel = () => {
-    if (!ticket.updatedAt) return "";
-    const lastInteractionDate = parseISO(ticket.updatedAt);
-    return isSameDay(lastInteractionDate, new Date())
-      ? format(lastInteractionDate, "HH:mm")
-      : format(lastInteractionDate, "dd/MM/yyyy");
-  };
 
   const renderWaitTimeBadge = () => {
     if (showWaitTime !== "enabled") return null;
@@ -822,29 +787,6 @@ const TicketListItemCustom = ({
             : ticket?.contact?.number
               ? { label: "WhatsApp", color: "#25D366" } // verde WhatsApp normal (Baileys/Web)
               : null;
-
-  const renderTicketInfo = () => {
-    switch (ticket.status) {
-      case "closed":
-        return (
-          <Tooltip title="Reabrir">
-            <ReplayIcon
-              variant="contained"
-              className={classes.actionIcon}
-              size="small"
-              loading={loading}
-              style={{ color: blue[500] }}
-              onClick={(e) => {
-                e.stopPropagation();
-                handleReopenTicket(ticket.id);
-              }}
-            />
-          </Tooltip>
-        );
-      default:
-        return <></>;
-    }
-  };
 
   const isSelected = Boolean(
     ticketId && (
