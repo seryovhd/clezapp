@@ -112,6 +112,8 @@ const ListTicketsService = async ({
     return undefined;
   };
 
+  const isClosedTab = status === "closed" || status === "postponed";
+
   if (!allowNoQueue && showAll !== "true") {
     const qFilter = queueIds && queueIds.length > 0 ? buildQueueFilter(queueIds, false) : undefined;
     if (!isAdmin) {
@@ -126,7 +128,7 @@ const ListTicketsService = async ({
       } else {
         whereCondition = {
           userId: userId,
-          queueId: { [Op.not]: null }
+          ...(isClosedTab ? {} : { queueId: { [Op.not]: null } })
         };
       }
     } else if (qFilter) {
@@ -143,7 +145,7 @@ const ListTicketsService = async ({
           { userId: userId },
           { status: "pending" }
         ],
-        queueId: { [Op.not]: null }
+        ...(isClosedTab ? {} : { queueId: { [Op.not]: null } })
       };
     }
   } else {
@@ -205,12 +207,12 @@ const ListTicketsService = async ({
       const qFilter = buildQueueFilter(queueIds, (!isAdmin && allowNoQueue) || status === "group");
       if (qFilter) {
         whereCondition = { queueId: qFilter };
-      } else if (!allowNoQueue && status !== "group") {
+      } else if (!allowNoQueue && status !== "group" && !isClosedTab) {
         whereCondition = { queueId: { [Op.not]: null } };
       } else {
         whereCondition = {};
       }
-    } else if (!allowNoQueue && status !== "group") {
+    } else if (!allowNoQueue && status !== "group" && !isClosedTab) {
       whereCondition = { queueId: { [Op.not]: null } };
     } else {
       whereCondition = {};

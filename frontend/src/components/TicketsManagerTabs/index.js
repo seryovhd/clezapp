@@ -559,6 +559,8 @@ const TicketsManagerTabs = () => {
           setShowQuickTagBar(quickBarSetting.value !== "disabled");
         }
 
+        const showWaitTime = settings.find((s) => s.key === "showTicketWaitTime");
+        if (showWaitTime) localStorage.setItem("showTicketWaitTime", showWaitTime.value);
         const hideConn = settings.find((s) => s.key === "hideConnectionTag");
         if (hideConn) localStorage.setItem("hideConnectionTag", hideConn.value);
         const hideAgent = settings.find((s) => s.key === "hideAgentTag");
@@ -1742,7 +1744,7 @@ const TicketsManagerTabs = () => {
             isActive={activeTab === "closed"}
             showAll={getShowAllValue() || hasOtherOrMultiUserFilter}
             adminShowAll={getShowAllValue()}
-            selectedQueueIds={effectiveQueueIds}
+            selectedQueueIds={isDefaultUserQueues ? [] : selectedQueueIds}
             whatsappIds={selectedWhatsappIds}
             users={
               isAdmin
@@ -1782,7 +1784,7 @@ const TicketsManagerTabs = () => {
             isActive={activeTab === "postponed"}
             showAll={getShowAllValue() || isAdmin || hasAllTicket}
             adminShowAll={getShowAllValue()}
-            selectedQueueIds={effectiveQueueIds}
+            selectedQueueIds={isDefaultUserQueues ? [] : selectedQueueIds}
             whatsappIds={selectedWhatsappIds}
             users={isAdmin ? selectedUserIds : undefined}
             searchParam={debouncedSearch}

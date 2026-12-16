@@ -8,24 +8,6 @@ class ManagedSocket {
     this.rawSocket = socketManager.currentSocket;
     this.callbacks = [];
     this.joins = [];
-
-    this._onConnect = () => {
-      if (this.rawSocket.io.opts.query?.r && !this.rawSocket.recovered) {
-        const refreshJoinsOnReady = () => {
-          for (const j of this.joins) {
-            this.rawSocket.emit(`join${j.event}`, ...j.params);
-          }
-          this.rawSocket.off("ready", refreshJoinsOnReady);
-        };
-        for (const j of this.callbacks) {
-          this.rawSocket.off(j.event, j.callback);
-          this.rawSocket.on(j.event, j.callback);
-        }
-        this.rawSocket.on("ready", refreshJoinsOnReady);
-      }
-    };
-
-    this.rawSocket.on("connect", this._onConnect);
   }
   
   on(event, callback) {
@@ -57,24 +39,21 @@ class ManagedSocket {
   emit(event, ...params) {
     if (event.startsWith("join")) {
       const joinEvent = event.substring(4);
-      const joinKey = JSON.stringify(params);
-      const alreadyJoined = this.joins.some(
-        (j) => j.event === joinEvent && JSON.stringify(j.params) === joinKey
-      );
+      const joinKey = `${joinEvent}:${JSON.stringify(params)}`;
+      const alreadyJoined = this.joins.some((j) => j.key === joinKey);
       if (alreadyJoined) {
         return this.rawSocket;
       }
-      this.joins.push({ event: joinEvent, params });
+      this.joins.push({ key: joinKey, event: joinEvent, params });
+      this.socketManager.retainRoom(joinKey, joinEvent, params);
+      return this.rawSocket;
     }
     return this.rawSocket.emit(event, ...params);
   }
   
   disconnect() {
-    if (this._onConnect) {
-      this.rawSocket.off("connect", this._onConnect);
-    }
     for (const j of this.joins) {
-      this.rawSocket.emit(`leave${j.event}`, ...j.params);
+      this.socketManager.releaseRoom(j.key);
     }
     this.joins = [];
     for (const c of this.callbacks) {
@@ -96,6 +75,38 @@ const SocketManager = {
   currentUserId: -1,
   currentSocket: null,
   socketReady: false,
+  activeRooms: new Map(),
+
+  retainRoom: function(key, event, params) {
+    const existing = this.activeRooms.get(key);
+    if (existing) {
+      existing.count += 1;
+      return;
+    }
+    this.activeRooms.set(key, { event, params, count: 1 });
+    if (this.currentSocket && this.currentSocket.connected) {
+      this.currentSocket.emit(`join${event}`, ...params);
+    }
+  },
+
+  releaseRoom: function(key) {
+    const existing = this.activeRooms.get(key);
+    if (!existing) return;
+    existing.count -= 1;
+    if (existing.count <= 0) {
+      this.activeRooms.delete(key);
+      if (this.currentSocket && this.currentSocket.connected) {
+        this.currentSocket.emit(`leave${existing.event}`, ...existing.params);
+      }
+    }
+  },
+
+  rejoinActiveRooms: function() {
+    if (!this.currentSocket || !this.currentSocket.connected) return;
+    this.activeRooms.forEach(({ event, params }) => {
+      this.currentSocket.emit(`join${event}`, ...params);
+    });
+  },
 
   getSocket: function(companyId) {
     let userId = null;
@@ -119,6 +130,8 @@ const SocketManager = {
         this.currentCompanyId = null;
         this.currentUserId = null;
       }
+      this.activeRooms.clear();
+      this.socketReady = false;
 
       let token = JSON.parse(localStorage.getItem("token"));
       if (!token) {
@@ -141,8 +154,8 @@ const SocketManager = {
         pingInterval: 25000,
         reconnection: true,
         reconnectionAttempts: Infinity,
-        reconnectionDelay: 1000,
-        reconnectionDelayMax: 5000,
+        reconnectionDelay: 500,
+        reconnectionDelayMax: 3000,
         query: { token },
       });
 
@@ -154,6 +167,7 @@ const SocketManager = {
 
       this.currentSocket.on("ready", () => {
         this.socketReady = true;
+        this.rejoinActiveRooms();
       });
 
       this.currentSocket.io.on("reconnect_attempt", () => {
@@ -180,6 +194,8 @@ const SocketManager = {
           this.currentSocket.connect();
         }        
       });
+    } else if (this.currentSocket && this.currentSocket.disconnected && !this.currentSocket.active) {
+      this.currentSocket.connect();
     }
     
     return new ManagedSocket(this);

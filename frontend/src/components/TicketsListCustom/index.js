@@ -314,7 +314,7 @@ const TicketsListCustom = (props) => {
 
             const hasAllTicket = user?.allTicket === "enabled" || user?.allTicket === "enable";
             const allowNoQueue = hasAllTicket || adminShowAllRef.current;
-            if (!allowNoQueue && !ticket.queueId && status !== "group") {
+            if (!allowNoQueue && !ticket.queueId && status !== "group" && status !== "closed" && status !== "postponed") {
               return prev.filter((t) => t.id !== ticket.id);
             }
 

@@ -236,6 +236,7 @@ export default function Options(props) {
             const showTicketWaitTimeSetting = settings.find((s) => s.key === "showTicketWaitTime");
             if (showTicketWaitTimeSetting) {
                 setShowTicketWaitTime(showTicketWaitTimeSetting.value);
+                localStorage.setItem("showTicketWaitTime", showTicketWaitTimeSetting.value);
             }
             const quickMessagesModeSetting = settings.find((s) => s.key === "quickMessagesMode");
             if (quickMessagesModeSetting) {
