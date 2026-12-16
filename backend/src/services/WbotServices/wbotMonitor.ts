@@ -42,8 +42,13 @@ const extractRealNumberFromCall = async (
   let contactName = node.attrs["notify"] || "Contacto WhatsApp";
   let isLid = false;
 
+  // 0. Ignorar nodos que vienen con dominio @call si no traen caller_pn / call-creator real
+  if (from?.endsWith("@call") && !content?.attrs?.["caller_pn"] && !content?.attrs?.["call-creator"]) {
+    return { realNumber: "", contactName, isLid: false, rawFrom: from };
+  }
+
   // 1. Revisar si viene de un LID
-  if (from?.endsWith("@lid") || (from && from.replace(/\D/g, "").length >= 14 && !from.includes("@s.whatsapp.net"))) {
+  if (from?.endsWith("@lid") || (from && !from.endsWith("@call") && from.replace(/\D/g, "").length >= 14 && !from.includes("@s.whatsapp.net"))) {
     isLid = true;
     const cleanLid = from.replace("@lid", "").replace(/\D/g, "");
 
@@ -141,7 +146,7 @@ const wbotMonitor = async (
           const originalNumber = (from || "").replace("@s.whatsapp.net", "").replace("@lid", "");
           logger.info(`📞 [WbotMonitor] Llamada entrante de ${callInfo.contactName} (${callInfo.realNumber}) | Original: ${originalNumber} | CallID: ${internalCallId}`);
 
-          pendingCalls.set(internalCallId, {
+          const callData = {
             from,
             internalCallId,
             externalId: id,
@@ -149,7 +154,8 @@ const wbotMonitor = async (
             contactName: callInfo.contactName,
             isLid: callInfo.isLid,
             timestamp: new Date()
-          });
+          };
+          pendingCalls.set(internalCallId, callData);
 
           // Verificar si las llamadas están deshabilitadas en Settings
           const sendMsgCall = await Setting.findOne({
@@ -165,6 +171,14 @@ const wbotMonitor = async (
               }
             } catch (errReject) {
               logger.warn(`[WbotMonitor] Error ejecutando rejectCall en offer: ${errReject}`);
+            }
+
+            // Enviar mensaje automático de inmediato tras rechazar (evitando depender solo de "terminate")
+            if (internalCallId && callData.realNumber && !processedCalls.has(internalCallId)) {
+              processedCalls.add(internalCallId);
+              setTimeout(() => processedCalls.delete(internalCallId), 120 * 1000);
+              pendingCalls.delete(internalCallId);
+              await processMissedCall(callData, wbot, whatsapp, companyId);
             }
           }
         }
@@ -198,7 +212,11 @@ const wbotMonitor = async (
             };
           }
 
-          await processMissedCall(callData, wbot, whatsapp, companyId);
+          if (callData?.realNumber) {
+            await processMissedCall(callData, wbot, whatsapp, companyId);
+          } else {
+            logger.warn(`⚠️ [WbotMonitor] Llamada terminate ignorada por no tener número/LID válido (from=${from}, callId=${internalCallId})`);
+          }
         }
 
         // ==========================================
@@ -416,9 +434,14 @@ const wbotMonitor = async (
           // Si es un LID no resuelto -> @lid original
           let destinationJid: string;
           if (isLid) {
-            destinationJid = originalFrom.includes("@") ? originalFrom : `${realNumber}@lid`;
+            destinationJid = originalFrom?.endsWith("@lid") ? originalFrom : `${realNumber}@lid`;
           } else {
             destinationJid = realNumber.includes("@") ? realNumber : `${realNumber}@s.whatsapp.net`;
+          }
+
+          if (!destinationJid.endsWith("@s.whatsapp.net") && !destinationJid.endsWith("@lid")) {
+            logger.warn(`⚠️ [WbotMonitor] Destino inválido para mensaje automático de llamada: ${destinationJid}`);
+            return;
           }
 
           logger.info(`🚀 [WbotMonitor] Enviando mensaje automático de llamada deshabilitada a: ${destinationJid}`);
