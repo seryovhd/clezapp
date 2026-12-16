@@ -402,6 +402,11 @@ const TicketsManagerTabs = () => {
   const { user } = useContext(AuthContext);
 
   const [activeTab, setActiveTab] = useState("open"); // open | pending | closed | group | postponed | all
+  const [visitedTabs, setVisitedTabs] = useState({ open: true, pending: true });
+
+  useEffect(() => {
+    setVisitedTabs((prev) => (prev[activeTab] ? prev : { ...prev, [activeTab]: true }));
+  }, [activeTab]);
   const [newTicketModalOpen, setNewTicketModalOpen] = useState(false);
 
   const [searchInput, setSearchInput] = useState("");
@@ -1731,7 +1736,7 @@ const TicketsManagerTabs = () => {
           style={applyPanelStyle("pending")}
         />
 
-        {closedBox && activeTab === "closed" && (
+        {closedBox && visitedTabs.closed && (
           <TicketsList
             status="closed"
             showAll={getShowAllValue() || isAdmin || hasAllTicket}
@@ -1742,7 +1747,7 @@ const TicketsManagerTabs = () => {
             searchParam={debouncedSearch}
             tags={buildCombinedTags("closed")}
             updateCount={() => {}}
-            style={{ display: "flex", flex: 1, minHeight: 0 }}
+            style={applyPanelStyle("closed")}
           />
         )}
 
@@ -1759,7 +1764,7 @@ const TicketsManagerTabs = () => {
           />
         )}
 
-        {closedBox && activeTab === "postponed" && (
+        {closedBox && visitedTabs.postponed && (
           <TicketsList
             status="postponed"
             showAll={getShowAllValue() || isAdmin || hasAllTicket}
@@ -1770,11 +1775,11 @@ const TicketsManagerTabs = () => {
             searchParam={debouncedSearch}
             tags={buildCombinedTags("postponed")}
             updateCount={() => {}}
-            style={{ display: "flex", flex: 1, minHeight: 0 }}
+            style={applyPanelStyle("postponed")}
           />
         )}
 
-        {allBox && activeTab === "all" && (
+        {allBox && visitedTabs.all && (
           <TicketsList
             status="all"
             showAll={getShowAllValue() || isAdmin || hasAllTicket}
@@ -1786,7 +1791,7 @@ const TicketsManagerTabs = () => {
             tags={buildCombinedTags("all")}
             withUnreadMessages={getQuickFilterForTab("all") === "unread"}
             updateCount={() => {}}
-            style={{ display: "flex", flex: 1, minHeight: 0 }}
+            style={applyPanelStyle("all")}
           />
         )}
       </div>

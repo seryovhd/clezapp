@@ -404,7 +404,7 @@ const ListTicketsService = async ({
     }
   }
 
-  const limit = 40;
+  const limit = 25;
   const offset = limit * (+pageNumber - 1);
 
   whereCondition = {

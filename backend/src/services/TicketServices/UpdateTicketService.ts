@@ -106,19 +106,24 @@ const UpdateTicketService = async ({
       queueOptionId = null;
     }
 
-    if (status === "closed") {
-      const { complationMessage, ratingMessage } = ticket.whatsappId
-        ? await ShowWhatsAppService(ticket.whatsappId, companyId)
-        : { complationMessage: null, ratingMessage: null };
+    let pendingCompletionMessage: string | null = null;
+    let shouldKeepAgent = false;
 
-      const settingEvaluation = await ListSettingsServiceOne({
-        companyId: companyId,
-        key: "userRating"
-      });
+    if (status === "closed") {
+      const [whatsappData, settingEvaluation, rememberAgentSetting] = await Promise.all([
+        ticket.whatsappId
+          ? ShowWhatsAppService(ticket.whatsappId, companyId)
+          : Promise.resolve({ complationMessage: null, ratingMessage: null } as any),
+        ListSettingsServiceOne({ companyId, key: "userRating" }),
+        ListSettingsServiceOne({ companyId, key: "rememberCustomerAgent" }),
+      ]);
+
+      const { complationMessage, ratingMessage } = whatsappData || {};
+      shouldKeepAgent = rememberAgentSetting?.value === "enabled";
 
       // Envia a mensagem de avaliação apenas se o ticket não estiver em status 'pendente'
       if (
-        ticket.status !== "pending" &&  // Adiciona a verificação para evitar avaliação em status pendente
+        ticket.status !== "pending" && // Adiciona a verificação para evitar avaliação em status pendente
         !ticket.contact.isGroup &&
         !ticket.contact.disableBot &&
         settingEvaluation?.value === "enabled"
@@ -126,8 +131,6 @@ const UpdateTicketService = async ({
         if (ticketTraking.ratingAt == null && ticketTraking.userId !== null) {
           const bodyRatingMessage = `${ratingMessage ? ratingMessage + "\n\n" : ""
             }Digite de 1 a 5 para qualificar nosso atendimento:\n\n*1* - 😞 _Péssimo_\n*2* - 😕 _Ruim_\n*3* - 😐 _Neutro_\n*4* - 🙂 _Bom_\n*5* - 😊 _Ótimo_`;
-
-          await SendWhatsAppMessage({ body: bodyRatingMessage, ticket });
 
           await ticketTraking.update({
             ratingAt: moment().toDate()
@@ -142,13 +145,17 @@ const UpdateTicketService = async ({
               ticketId: ticket.id
             });
 
+          SendWhatsAppMessage({ body: bodyRatingMessage, ticket }).catch((errRating) => {
+            console.warn("[UpdateTicketService] Error enviando encuesta de calificación:", errRating);
+          });
+
           return { ticket, oldStatus, oldUserId };
         }
 
         ticketTraking.ratingAt = moment().toDate();
         ticketTraking.rated = false;
       } else {
-        // Envia apenas a mensagem de finalização se estiver configurada
+        // Envia apenas a mensagem de finalização se estiver configurada (en segundo plano)
         ticketTraking.finishedAt = moment().toDate();
 
         if (
@@ -157,81 +164,61 @@ const UpdateTicketService = async ({
           !isNil(complationMessage) &&
           complationMessage !== ""
         ) {
-          const body = `\u200e${complationMessage}`;
-          await SendWhatsAppMessage({ body, ticket });
+          pendingCompletionMessage = `\u200e${complationMessage}`;
         }
       }
-
-      await ticket.update({
-        promptId: null,
-        integrationId: null,
-        useIntegration: false,
-        typebotStatus: false,
-        typebotSessionId: null,
-        flowStopped: null,
-        flowWebhook: false
-      });
-
-      await TicketNote.destroy({ where: { ticketId: ticket.id, userId: null } });
 
       ticketTraking.finishedAt = moment().toDate();
       ticketTraking.whatsappId = ticket.whatsappId;
       ticketTraking.userId = ticket.userId;
 
+      if (!shouldKeepAgent) {
+        userId = null;
+        queueId = null;
+      }
     }
 
     if (queueId !== undefined && queueId !== null) {
       ticketTraking.queuedAt = moment().toDate();
     }
 
-    const settingsTransfTicket = await ListSettingsServiceOne({ companyId: companyId, key: "sendMsgTransfTicket" });
+    if (status !== "closed") {
+      const settingsTransfTicket = await ListSettingsServiceOne({ companyId: companyId, key: "sendMsgTransfTicket" });
 
-    if (settingsTransfTicket?.value === "enabled" && !ticket.contact?.disableBot) {
-      try {
-        // Mensagem de transferencia da FILA
-        if (oldQueueId !== queueId && oldUserId === userId && !isNil(oldQueueId) && !isNil(queueId)) {
-          const queue = await Queue.findByPk(queueId);
-          const msgtxt = `*Mensaje automático*:
+      if (settingsTransfTicket?.value === "enabled" && !ticket.contact?.disableBot) {
+        try {
+          // Mensagem de transferencia da FILA
+          if (oldQueueId !== queueId && oldUserId === userId && !isNil(oldQueueId) && !isNil(queueId)) {
+            const queue = await Queue.findByPk(queueId);
+            const msgtxt = `*Mensaje automático*:
 Has sido transferido al departamento *${queue?.name}*
 por favor, espera, ¡te atenderemos en breve!`;
-          await SendWhatsAppMessage({ body: msgtxt, ticket });
-        } else if (oldUserId !== userId && oldQueueId === queueId && !isNil(oldUserId) && !isNil(userId)) {
-          // Mensagem de transferencia do ATENDENTE
-          const nome = await ShowUserService(ticketData.userId);
-          const msgtxt = `*Mensaje automático*:
+            await SendWhatsAppMessage({ body: msgtxt, ticket });
+          } else if (oldUserId !== userId && oldQueueId === queueId && !isNil(oldUserId) && !isNil(userId)) {
+            // Mensagem de transferencia do ATENDENTE
+            const nome = await ShowUserService(ticketData.userId);
+            const msgtxt = `*Mensaje automático*:
 Has sido transferido al agente *${nome?.name}*
 por favor, espera, ¡te atenderemos en breve!`;
-          await SendWhatsAppMessage({ body: msgtxt, ticket });
-        } else if (oldUserId !== userId && !isNil(oldUserId) && !isNil(userId) && oldQueueId !== queueId && !isNil(oldQueueId) && !isNil(queueId)) {
-          // Mensagem de transferencia do ATENDENTE e da FILA
-          const queue = await Queue.findByPk(queueId);
-          const nome = await ShowUserService(ticketData.userId);
-          const msgtxt = `*Mensaje automático*:
+            await SendWhatsAppMessage({ body: msgtxt, ticket });
+          } else if (oldUserId !== userId && !isNil(oldUserId) && !isNil(userId) && oldQueueId !== queueId && !isNil(oldQueueId) && !isNil(queueId)) {
+            // Mensagem de transferencia do ATENDENTE e da FILA
+            const queue = await Queue.findByPk(queueId);
+            const nome = await ShowUserService(ticketData.userId);
+            const msgtxt = `*Mensaje automático*:
 Has sido transferido al departamento *${queue?.name}* y contarás con la asistencia de *${nome?.name}*
 por favor, espera, ¡te atenderemos en breve!`;
-          await SendWhatsAppMessage({ body: msgtxt, ticket });
-        } else if (oldUserId !== undefined && isNil(userId) && oldQueueId !== queueId && !isNil(queueId)) {
-          const queue = await Queue.findByPk(queueId);
-          const msgtxt = `*Mensaje automático*:
+            await SendWhatsAppMessage({ body: msgtxt, ticket });
+          } else if (oldUserId !== undefined && isNil(userId) && oldQueueId !== queueId && !isNil(queueId)) {
+            const queue = await Queue.findByPk(queueId);
+            const msgtxt = `*Mensaje automático*:
 Has sido transferido al departamento *${queue?.name}*
 por favor, espera, ¡te atenderemos en breve!`;
-          await SendWhatsAppMessage({ body: msgtxt, ticket });
+            await SendWhatsAppMessage({ body: msgtxt, ticket });
+          }
+        } catch (transfErr) {
+          console.warn("[UpdateTicketService] No se pudo enviar notificación de transferencia:", transfErr);
         }
-      } catch (transfErr) {
-        console.warn("[UpdateTicketService] No se pudo enviar notificación de transferencia:", transfErr);
-      }
-    }
-    if (status === "closed") {
-      const rememberAgentSetting = await ListSettingsServiceOne({
-        companyId,
-        key: "rememberCustomerAgent"
-      });
-
-      const shouldKeepAgent = rememberAgentSetting?.value === "enabled";
-      //console.log("shouldKeepAgent:", shouldKeepAgent);
-      if (!shouldKeepAgent) {
-        userId = null;
-        queueId = null;
       }
     }
     if (ticket.isGroup) {
@@ -244,32 +231,38 @@ por favor, espera, ¡te atenderemos en breve!`;
       !ticket.isGroup &&
       ticket.botActive !== false;
 
-    await ticket.update({
-      status,
-      queueId,
-      userId,
-      whatsappId,
-      chatbot: ticket.contact?.disableBot || shouldSwitchToHumanOnAccept ? false : chatbot,
-      queueOptionId: ticket.contact?.disableBot ? null : queueOptionId,
-      promptId: ticket.contact?.disableBot ? null : promptId,
-      useIntegration: ticket.contact?.disableBot || shouldSwitchToHumanOnAccept ? false : useIntegration,
-      integrationId: ticket.contact?.disableBot ? null : integrationId,
-      lastMessage: lastMessage !== null ? lastMessage : ticket.lastMessage,
-      flowStopped: flowStopped !== undefined ? flowStopped : ticket.flowStopped,
-      flowWebhook: flowWebhook !== undefined ? flowWebhook : ticket.flowWebhook,
-      ...(shouldSwitchToHumanOnAccept ? { botActive: false } : {}),
-      ...(hasQueueChanged && status !== "closed" ? { aiWelcomeSent: false } : {}),
-      ...(status === "closed"
-        ? {
-            botActive: true,
-            aiWelcomeSent: false,
-            aiResetAt: new Date(),
-            aiInactivityNotified: false,
-            aiInactivityNotifiedAt: null,
-            promptId: null
-          }
-        : {})
-    });
+    await Promise.all([
+      ticket.update({
+        status,
+        queueId,
+        userId,
+        whatsappId,
+        chatbot: ticket.contact?.disableBot || shouldSwitchToHumanOnAccept ? false : chatbot,
+        queueOptionId: ticket.contact?.disableBot ? null : queueOptionId,
+        promptId: ticket.contact?.disableBot || status === "closed" ? null : promptId,
+        useIntegration: ticket.contact?.disableBot || shouldSwitchToHumanOnAccept || status === "closed" ? false : useIntegration,
+        integrationId: ticket.contact?.disableBot || status === "closed" ? null : integrationId,
+        lastMessage: lastMessage !== null ? lastMessage : ticket.lastMessage,
+        flowStopped: status === "closed" ? null : (flowStopped !== undefined ? flowStopped : ticket.flowStopped),
+        flowWebhook: status === "closed" ? false : (flowWebhook !== undefined ? flowWebhook : ticket.flowWebhook),
+        ...(shouldSwitchToHumanOnAccept ? { botActive: false } : {}),
+        ...(hasQueueChanged && status !== "closed" ? { aiWelcomeSent: false } : {}),
+        ...(status === "closed"
+          ? {
+              botActive: true,
+              aiWelcomeSent: false,
+              aiResetAt: new Date(),
+              aiInactivityNotified: false,
+              aiInactivityNotifiedAt: null,
+              typebotStatus: false,
+              typebotSessionId: null,
+            }
+          : {})
+      }),
+      status === "closed"
+        ? TicketNote.destroy({ where: { ticketId: ticket.id, userId: null } })
+        : Promise.resolve(),
+    ]);
 
     await ticket.reload();
 
@@ -363,6 +356,12 @@ por favor, espera, ¡te atenderemos en breve!`;
       action: "update",
       ticket
     });
+
+    if (pendingCompletionMessage) {
+      SendWhatsAppMessage({ body: pendingCompletionMessage, ticket }).catch((errComplation) => {
+        console.warn("[UpdateTicketService] Error enviando mensaje de finalización:", errComplation);
+      });
+    }
 
     return { ticket, oldStatus, oldUserId };
   } catch (err) {

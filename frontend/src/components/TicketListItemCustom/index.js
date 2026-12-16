@@ -535,17 +535,20 @@ const TicketListItemCustom = ({
     window.addEventListener("ticket-list-tags-toggle", handleSettingsUpdate);
     window.addEventListener("storage", handleSettingsUpdate);
 
-    const interval = setInterval(() => {
-      setTimeTicker((t) => t + 1);
-    }, 30000);
+    const interval =
+      ticket.status !== "closed"
+        ? setInterval(() => {
+            setTimeTicker((t) => t + 1);
+          }, 30000)
+        : null;
 
     return () => {
       window.removeEventListener("settings-update", handleSettingsUpdate);
       window.removeEventListener("ticket-list-tags-toggle", handleSettingsUpdate);
       window.removeEventListener("storage", handleSettingsUpdate);
-      clearInterval(interval);
+      if (interval) clearInterval(interval);
     };
-  }, []);
+  }, [ticket.status]);
 
   const [openTicketMessageDialog, setOpenTicketMessageDialog] = useState(false);
   const { ticketId } = useParams();
@@ -888,6 +891,7 @@ const TicketListItemCustom = ({
         onClick={handleSelectTicket}
         onMouseEnter={handleMouseEnter}
         selected={isSelected}
+        style={{ contentVisibility: "auto", containIntrinsicSize: "84px" }}
         className={clsx(classes.ticket, {
           [classes.pendingTicket]: ticket.status === "pending",
           [classes.selectedTicket]: isSelected,
