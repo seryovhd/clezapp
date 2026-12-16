@@ -18,6 +18,8 @@ import AddIcon from "@material-ui/icons/Add";
 import ClearAllIcon from "@material-ui/icons/ClearAll";
 import SettingsOutlinedIcon from "@material-ui/icons/SettingsOutlined";
 import CheckIcon from "@material-ui/icons/Check";
+import SearchIcon from "@material-ui/icons/Search";
+import CloseIcon from "@material-ui/icons/Close";
 import toastError from "../../errors/toastError";
 import api from "../../services/api";
 
@@ -74,6 +76,34 @@ const useStyles = makeStyles((theme) => ({
     overflow: "hidden",
     backgroundColor: theme.palette.background.paper,
     boxShadow: "0 8px 24px rgba(0,0,0,0.28)",
+  },
+  searchBox: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    margin: "8px 10px",
+    padding: "4px 8px",
+    borderRadius: 8,
+    border: theme.palette.type === "dark" ? "1px solid rgba(255,255,255,0.2)" : "1px solid rgba(0,0,0,0.18)",
+    backgroundColor: theme.palette.type === "dark" ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.02)",
+    "&:focus-within": {
+      borderColor: theme.palette.primary.main,
+      boxShadow: `0 0 0 2px ${theme.palette.primary.main}26`,
+    },
+  },
+  searchIcon: {
+    fontSize: 18,
+    color: theme.palette.text.secondary,
+    flexShrink: 0,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: "0.84rem",
+    color: theme.palette.text.primary,
+  },
+  clearSearchBtn: {
+    padding: 2,
+    color: theme.palette.text.secondary,
   },
   listScroll: {
     maxHeight: "42vh",
@@ -148,10 +178,12 @@ export function TagsDropdown({ ticket }) {
   const history = useHistory();
   const isMobile = useMediaQuery(theme.breakpoints.down("xs"));
   const isMounted = useRef(true);
+  const searchInputRef = useRef(null);
 
   const [anchorEl, setAnchorEl] = useState(null);
   const [tags, setTags] = useState([]);
   const [selectedTags, setSelectedTags] = useState([]);
+  const [searchQuery, setSearchQuery] = useState("");
   const [creatingNew, setCreatingNew] = useState(false);
   const [newTagName, setNewTagName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -185,6 +217,7 @@ export function TagsDropdown({ ticket }) {
 
   const handleOpen = (e) => {
     setAnchorEl(e.currentTarget);
+    setSearchQuery("");
     setCreatingNew(false);
     setNewTagName("");
     loadTags();
@@ -192,6 +225,7 @@ export function TagsDropdown({ ticket }) {
 
   const handleClose = () => {
     setAnchorEl(null);
+    setSearchQuery("");
     setCreatingNew(false);
     setNewTagName("");
   };
@@ -250,6 +284,17 @@ export function TagsDropdown({ ticket }) {
   if (!ticket?.id) return null;
 
   const selectedCount = selectedTags.length;
+  const selectedIds = new Set(selectedTags.map((t) => t.id));
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredTags = [...tags]
+    .filter((tag) =>
+      !normalizedQuery || String(tag.name || "").toLowerCase().includes(normalizedQuery)
+    )
+    .sort((a, b) => {
+      const aSelected = selectedIds.has(a.id) ? 0 : 1;
+      const bSelected = selectedIds.has(b.id) ? 0 : 1;
+      return aSelected - bSelected;
+    });
 
   return (
     <>
@@ -316,15 +361,58 @@ export function TagsDropdown({ ticket }) {
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
         PaperProps={{ className: classes.paper }}
+        TransitionProps={{
+          onEntered: () => {
+            if (searchInputRef.current) {
+              searchInputRef.current.focus();
+            }
+          },
+        }}
       >
+        <div className={classes.searchBox}>
+          <SearchIcon className={classes.searchIcon} />
+          <InputBase
+            inputRef={searchInputRef}
+            placeholder="Buscar etiqueta..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && filteredTags.length > 0) {
+                e.preventDefault();
+                handleToggleTag(filteredTags[0]);
+              }
+            }}
+            className={classes.searchInput}
+            inputProps={{ "aria-label": "Buscar etiqueta" }}
+          />
+          {searchQuery && (
+            <IconButton
+              size="small"
+              className={classes.clearSearchBtn}
+              onClick={() => {
+                setSearchQuery("");
+                searchInputRef.current?.focus();
+              }}
+              aria-label="Limpiar búsqueda"
+            >
+              <CloseIcon style={{ fontSize: 15 }} />
+            </IconButton>
+          )}
+        </div>
+        <Divider />
+
         <div className={classes.listScroll}>
           {tags.length === 0 ? (
             <div style={{ padding: "12px 14px", fontSize: "0.82rem", opacity: 0.7 }}>
               No hay etiquetas registradas
             </div>
+          ) : filteredTags.length === 0 ? (
+            <div style={{ padding: "12px 14px", fontSize: "0.82rem", opacity: 0.7 }}>
+              No se encontraron etiquetas
+            </div>
           ) : (
-            tags.map((tag) => {
-              const checked = selectedTags.some((t) => t.id === tag.id);
+            filteredTags.map((tag) => {
+              const checked = selectedIds.has(tag.id);
               return (
                 <div
                   key={tag.id}
