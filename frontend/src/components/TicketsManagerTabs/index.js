@@ -459,8 +459,14 @@ const TicketsManagerTabs = () => {
   const [filterTagIds, setFilterTagIds] = useState([]);
   const [filterTagSearch, setFilterTagSearch] = useState("");
   const filterTagInputRef = useRef(null);
+  const isAdmin = user?.profile?.toUpperCase() === "ADMIN";
+  const hasAllTicket = user?.allTicket === "enabled" || user?.allTicket === "enable";
   const userQueueIds = useMemo(() => user?.queues?.map((q) => q.id) || [], [user]);
-  const [selectedQueueIds, setSelectedQueueIds] = useState(userQueueIds);
+  const defaultQueueIds = useMemo(
+    () => (hasAllTicket ? [0, ...userQueueIds] : userQueueIds),
+    [hasAllTicket, userQueueIds]
+  );
+  const [selectedQueueIds, setSelectedQueueIds] = useState(defaultQueueIds);
   const [selectedWhatsappIds, setSelectedWhatsappIds] = useState([]);
 
   // Filtro de usuarios para ADMIN (encima del buscador)
@@ -501,9 +507,6 @@ const TicketsManagerTabs = () => {
   const [overflowMenuAnchor, setOverflowMenuAnchor] = useState(null);
   const [overflowFilterAnchor, setOverflowFilterAnchor] = useState(null);
 
-  const isAdmin = user?.profile?.toUpperCase() === "ADMIN";
-  const hasAllTicket = user?.allTicket === "enabled" || user?.allTicket === "enable";
-
   // Debounce búsqueda
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -512,20 +515,10 @@ const TicketsManagerTabs = () => {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  // Sincronizar colas del usuario
+  // Sincronizar colas del usuario (incluyendo Sin departamento cuando allTicket está habilitado)
   useEffect(() => {
-    if (user?.queues?.length > 0) {
-      setSelectedQueueIds(user.queues.map((q) => q.id));
-    } else {
-      setSelectedQueueIds([]);
-    }
-  }, [user]);
-
-  useEffect(() => {
-    if (!hasAllTicket) {
-      setSelectedQueueIds((prev) => (prev.includes(0) ? prev.filter((id) => id !== 0) : prev));
-    }
-  }, [hasAllTicket]);
+    setSelectedQueueIds(defaultQueueIds);
+  }, [defaultQueueIds]);
 
   // Cargar tags, colas, conexiones y settings
   useEffect(() => {
@@ -730,8 +723,8 @@ const TicketsManagerTabs = () => {
   }, [availableUsers, userFilterSearch, user?.id]);
 
   const isDefaultUserQueues =
-    selectedQueueIds.length === userQueueIds.length &&
-    selectedQueueIds.every((id) => userQueueIds.includes(id));
+    selectedQueueIds.length === defaultQueueIds.length &&
+    selectedQueueIds.every((id) => defaultQueueIds.includes(id));
 
   const effectiveQueueIds = useMemo(
     () => (isAdmin && getShowAllValue() && isDefaultUserQueues ? [] : selectedQueueIds),
@@ -747,7 +740,7 @@ const TicketsManagerTabs = () => {
   const handleClearAllPopoverFilters = () => {
     setFilterTagIds([]);
     setSelectedWhatsappIds([]);
-    setSelectedQueueIds(userQueueIds);
+    setSelectedQueueIds(defaultQueueIds);
   };
 
   const activeFilterChips = useMemo(() => {
@@ -763,7 +756,7 @@ const TicketsManagerTabs = () => {
           text: `Departamento: ${label}`,
           onRemove: () => {
             const next = selectedQueueIds.filter((id) => id !== qId);
-            setSelectedQueueIds(next.length === 0 ? userQueueIds : next);
+            setSelectedQueueIds(next.length === 0 ? defaultQueueIds : next);
           },
         });
       });
@@ -1211,7 +1204,7 @@ const TicketsManagerTabs = () => {
               onClick={() => {
                 setFilterTagIds([]);
                 setSelectedWhatsappIds([]);
-                setSelectedQueueIds(userQueueIds);
+                setSelectedQueueIds(defaultQueueIds);
               }}
             >
               Limpiar
