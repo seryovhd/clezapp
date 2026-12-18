@@ -242,6 +242,14 @@ export function TagsDropdown({ ticket }) {
     }
   };
 
+  const keepSearchFocus = () => {
+    requestAnimationFrame(() => {
+      if (searchInputRef.current) {
+        searchInputRef.current.focus();
+      }
+    });
+  };
+
   const handleToggleTag = async (tag) => {
     const exists = selectedTags.some((t) => t.id === tag.id);
     const nextSelected = exists
@@ -249,13 +257,17 @@ export function TagsDropdown({ ticket }) {
       : [...selectedTags, tag];
 
     setSelectedTags(nextSelected);
+    keepSearchFocus();
     await syncWithServer(nextSelected);
+    keepSearchFocus();
   };
 
   const handleClearAllTags = async () => {
     if (selectedTags.length === 0) return;
     setSelectedTags([]);
+    keepSearchFocus();
     await syncWithServer([]);
+    keepSearchFocus();
   };
 
   const handleCreateAndAssign = async () => {
@@ -389,9 +401,10 @@ export function TagsDropdown({ ticket }) {
             <IconButton
               size="small"
               className={classes.clearSearchBtn}
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 setSearchQuery("");
-                searchInputRef.current?.focus();
+                keepSearchFocus();
               }}
               aria-label="Limpiar búsqueda"
             >
@@ -417,6 +430,7 @@ export function TagsDropdown({ ticket }) {
                 <div
                   key={tag.id}
                   className={classes.row}
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => handleToggleTag(tag)}
                   role="button"
                   tabIndex={0}
@@ -434,6 +448,7 @@ export function TagsDropdown({ ticket }) {
                     size="small"
                     color="primary"
                     checked={checked}
+                    tabIndex={-1}
                     style={{ padding: 4 }}
                   />
                 </div>
@@ -450,6 +465,7 @@ export function TagsDropdown({ ticket }) {
             color: selectedCount > 0 ? theme.palette.error.main : theme.palette.text.disabled,
             cursor: selectedCount > 0 ? "pointer" : "default",
           }}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={handleClearAllTags}
           role="button"
           tabIndex={selectedCount > 0 ? 0 : -1}
