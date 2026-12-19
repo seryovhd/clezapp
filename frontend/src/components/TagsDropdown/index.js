@@ -370,6 +370,9 @@ export function TagsDropdown({ ticket }) {
         open={Boolean(anchorEl)}
         anchorEl={anchorEl}
         onClose={handleClose}
+        disableAutoFocus
+        disableEnforceFocus
+        disableRestoreFocus
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
         PaperProps={{ className: classes.paper }}
@@ -384,10 +387,21 @@ export function TagsDropdown({ ticket }) {
         <div className={classes.searchBox}>
           <SearchIcon className={classes.searchIcon} />
           <InputBase
+            autoFocus
             inputRef={searchInputRef}
             placeholder="Buscar etiqueta..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            onBlur={(e) => {
+              if (!Boolean(anchorEl) || creatingNew) return;
+              const nextTarget = e.relatedTarget;
+              if (nextTarget && nextTarget.tagName === "INPUT") return;
+              requestAnimationFrame(() => {
+                if (anchorEl && !creatingNew && searchInputRef.current) {
+                  searchInputRef.current.focus();
+                }
+              });
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && filteredTags.length > 0) {
                 e.preventDefault();
