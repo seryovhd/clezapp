@@ -9,7 +9,11 @@ import EvolutionApiService from "../services/EvolutionApiServices/EvolutionApiSe
 import { getDestinationJid } from "./ResolveLidHelper";
 
 const SetTicketMessagesAsRead = async (ticket: Ticket): Promise<void> => {
-  await ticket.update({ unreadMessages: 0 });
+  await ticket.update({
+    unreadMessages: 0,
+    lastPushReminderAt: null,
+    pushReminderCount: 0
+  });
   try {
     await cacheLayer.set(`contacts:${ticket.contactId}:unreads`, "0");
   } catch (errCache: any) {

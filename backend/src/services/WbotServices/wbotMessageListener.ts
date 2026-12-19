@@ -21,6 +21,7 @@ import Contact from "../../models/Contact";
 import Ticket from "../../models/Ticket";
 import Message from "../../models/Message";
 import LidMapping from "../../models/LidMapping";
+import { notifyTicketUnreadMessage } from "../PushNotificationService/PushNotificationService";
 import ContactCustomField from "../../models/ContactCustomField";
 
 import { getIO } from "../../libs/socket";
@@ -3261,7 +3262,17 @@ const handleMessage = async (
       return;
     }
     if (ticket.unreadMessages !== unreadMessages) {
-      await ticket.update({ unreadMessages });
+      await ticket.update({
+        unreadMessages,
+        ...(!msg.key.fromMe ? { lastPushReminderAt: null, pushReminderCount: 0 } : {})
+      });
+    }
+    if (!msg.key.fromMe && unreadMessages > 0) {
+      notifyTicketUnreadMessage({
+        ticket,
+        messageBody: bodyMessage || detectedMediaType,
+        contactName: contact?.name || contact?.number
+      }).catch(() => {});
     }
     await provider(ticket, msg, companyId, contact, wbot as WASocket);
 

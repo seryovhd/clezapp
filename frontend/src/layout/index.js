@@ -28,6 +28,7 @@ import CachedIcon from "@material-ui/icons/Cached";
 import MainListItems from "./MainListItems";
 import NotificationsPopOver from "../components/NotificationsPopOver";
 import NotificationsVolume from "../components/NotificationsVolume";
+import PushNotificationsToggle from "../components/PushNotificationsToggle";
 import UserModal from "../components/UserModal";
 import { AuthContext } from "../context/Auth/AuthContext";
 import UserLanguageSelector from "../components/UserLanguageSelector";
@@ -418,6 +419,9 @@ const LoggedInLayout = ({ children }) => {
             >
               <MenuItem disableGutters style={{ paddingLeft: 16, paddingRight: 16 }}>
                 <NotificationsVolume volume={volume} setVolume={setVolume} />
+              </MenuItem>
+              <MenuItem disableGutters style={{ paddingLeft: 16, paddingRight: 16 }}>
+                <PushNotificationsToggle />
               </MenuItem>
               <MenuItem onClick={handleOpenUserModal}>
                 <AccountCircle style={{ marginRight: 8 }} />

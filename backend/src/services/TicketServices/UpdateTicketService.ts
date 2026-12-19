@@ -254,6 +254,13 @@ por favor, espera, ¡te atenderemos en breve!`;
               typebotSessionId: null,
               autoCloseAt: null,
               autoCloseUserId: null,
+              lastPushReminderAt: null,
+              pushReminderCount: 0,
+            }
+          : status === "open"
+          ? {
+              lastPushReminderAt: null,
+              pushReminderCount: 0,
             }
           : {})
       }),

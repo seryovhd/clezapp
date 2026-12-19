@@ -61,7 +61,37 @@ const NotificationsPopOver = (volume) => {
 
 	const [, setDesktopNotifications] = useState([]);
 
-	const { tickets } = useTickets({ withUnreadMessages: "true" });
+	const isTicketEligibleForUser = (ticket, currentUser) => {
+		if (!ticket || !currentUser || ticket.isGroup) return false;
+
+		if (ticket.status === "open") {
+			return ticket.userId === currentUser.id;
+		}
+
+		if (ticket.status === "pending") {
+			const botHandling =
+				!ticket.contact?.disableBot &&
+				ticket.botActive !== false &&
+				Boolean(ticket.useIntegration || ticket.promptId);
+			if (botHandling) return false;
+
+			if (ticket.queueId) {
+				return (
+					currentUser.profile === "admin" ||
+					Boolean(currentUser.queues?.some(queue => queue.id === ticket.queueId))
+				);
+			}
+
+			return currentUser.allTicket === "enabled";
+		}
+
+		return false;
+	};
+
+	const { tickets } = useTickets({
+		withUnreadMessages: "true",
+		showAll: user?.profile === "admin" ? "true" : undefined,
+	});
 
 	const [play] = useSound(alertSound, volume);
 	const soundAlertRef = useRef();
@@ -71,19 +101,10 @@ const NotificationsPopOver = (volume) => {
   const socketManager = useContext(SocketContext);
 
 	useEffect(() => {
-		const fetchSettings = async () => {
-			try {
-
-				if (user.allTicket === "enable") {
-					setShowPendingTickets(true);
-				}
-			} catch (err) {
-			  	toastError(err);
-			}
+		if (user?.allTicket === "enabled" || user?.allTicket === "enable") {
+			setShowPendingTickets(true);
 		}
-	  
-		fetchSettings();
-	}, []);
+	}, [user]);
 
 	useEffect(() => {
 		soundAlertRef.current = play;
@@ -96,18 +117,9 @@ const NotificationsPopOver = (volume) => {
 	}, [play]);
 
 	useEffect(() => {
-		const processNotifications = () => {
-			if (showPendingTickets) {
-				setNotifications(tickets);
-			} else {
-				const newNotifications = tickets.filter(ticket => ticket.status !== "pending");
-
-				setNotifications(newNotifications);
-			}
-		}
-
-		processNotifications();
-	}, [tickets]);
+		const newNotifications = tickets.filter(ticket => isTicketEligibleForUser(ticket, user));
+		setNotifications(newNotifications);
+	}, [tickets, user]);
 
 	useEffect(() => {
 		ticketIdRef.current = ticketIdUrl;
@@ -116,7 +128,11 @@ const NotificationsPopOver = (volume) => {
 	useEffect(() => {
 		const socket = socketManager.getSocket(user.companyId);
 
-		socket.on("ready", () => socket.emit("joinNotification"));
+		const handleReady = () => socket.emit("joinNotification");
+		if (socket.connected) {
+			handleReady();
+		}
+		socket.on("ready", handleReady);
 
 		const handleCompanyTicket = data => {
 			if (data.action === "updateUnread" || data.action === "delete") {
@@ -140,16 +156,19 @@ const NotificationsPopOver = (volume) => {
 					}
 					return prevState;
 				});
+			} else if (data.action === "update" && data.ticket) {
+				if (data.ticket.unreadMessages === 0 || !isTicketEligibleForUser(data.ticket, user)) {
+					setNotifications(prevState => prevState.filter(t => t.id !== data.ticket.id));
+				}
 			}
 		};
 
 		const handleAppMessage = data => {
 			if (
-				data.action === "create" && !data.message.fromMe && 
-				(data.ticket.status !== "pending" ) &&
-				(!data.message.read || data.ticket.status === "pending") &&
-				(data.ticket.userId === user?.id || !data.ticket.userId) &&
-				(user?.queues?.some(queue => (queue.id === data.ticket.queueId)) || !data.ticket.queueId)
+				data.action === "create" &&
+				!data.message.fromMe &&
+				isTicketEligibleForUser(data.ticket, user) &&
+				(!data.message.read || data.ticket.status === "pending")
 			) {
 				setNotifications(prevState => {
 					const ticketIndex = prevState.findIndex(t => t.id === data.ticket.id);
@@ -176,6 +195,7 @@ const NotificationsPopOver = (volume) => {
 		socket.on(`company-${user.companyId}-appMessage`, handleAppMessage);
 
 		return () => {
+			socket.off("ready", handleReady);
 			socket.off(`company-${user.companyId}-ticket`, handleCompanyTicket);
 			socket.off(`company-${user.companyId}-appMessage`, handleAppMessage);
 		};

@@ -41,6 +41,7 @@ import QueueIntegrations from "../models/QueueIntegrations";
 import HubNotificaMe from "../models/HubNotificaMe"; 
  // PARCHE 1.3 - FIN
 import LidMapping from "../models/LidMapping";
+import PushSubscription from "../models/PushSubscription";
 import { FlowDefaultModel } from "../models/FlowDefault";
 import { FlowBuilderModel } from "../models/FlowBuilder";
 import { FlowAudioModel } from "../models/FlowAudio";
@@ -100,6 +101,7 @@ const models = [
   FlowImgModel,
   WebhookModel,
   LidMapping,
+  PushSubscription,
 ];
 
 sequelize.addModels(models);

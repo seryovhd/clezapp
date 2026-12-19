@@ -24,6 +24,7 @@ import ContactListItem from "./models/ContactListItem";
 import Plan from "./models/Plan";
 import Schedule from "./models/Schedule";
 import Ticket from "./models/Ticket";
+import { processPushUnreadRemindersForCompany } from "./services/PushNotificationService/PushNotificationService";
 import User from "./models/User";
 import Whatsapp from "./models/Whatsapp";
 import ShowFileService from "./services/FileServices/ShowService";
@@ -250,6 +251,12 @@ async function handleCloseTicketsAutomatic() {
         }
       } catch (eAutoClose: any) {
         logger.error("❌ QUICKMESSAGE AUTO-CLOSE -> ERROR:", eAutoClose?.message || eAutoClose);
+      }
+
+      try {
+        await processPushUnreadRemindersForCompany(c.id);
+      } catch (ePushRem: any) {
+        logger.error("❌ PUSH UNREAD REMINDER -> ERROR:", ePushRem?.message || ePushRem);
       }
 
     });

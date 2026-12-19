@@ -142,6 +142,16 @@ export default function Options(props) {
     const [noBotQueueId, setNoBotQueueId] = useState("");
     const [loadingNoBotQueueId, setLoadingNoBotQueueId] = useState(false);
     const [availableQueues, setAvailableQueues] = useState([]);
+    const [pushNotificationsEnabled, setPushNotificationsEnabled] = useState("enabled");
+    const [loadingPushNotificationsEnabled, setLoadingPushNotificationsEnabled] = useState(false);
+    const [pushUnreadReminderEnabled, setPushUnreadReminderEnabled] = useState("enabled");
+    const [loadingPushUnreadReminderEnabled, setLoadingPushUnreadReminderEnabled] = useState(false);
+    const [pushUnreadReminderMinutes, setPushUnreadReminderMinutes] = useState("5");
+    const [loadingPushUnreadReminderMinutes, setLoadingPushUnreadReminderMinutes] = useState(false);
+    const [pushUnreadReminderRepeatMinutes, setPushUnreadReminderRepeatMinutes] = useState("15");
+    const [loadingPushUnreadReminderRepeatMinutes, setLoadingPushUnreadReminderRepeatMinutes] = useState(false);
+    const [pushUnreadReminderMaxCount, setPushUnreadReminderMaxCount] = useState("3");
+    const [loadingPushUnreadReminderMaxCount, setLoadingPushUnreadReminderMaxCount] = useState(false);
 
     const [ipixcType, setIpIxcType] = useState("");
     const [loadingIpIxcType, setLoadingIpIxcType] = useState(false);
@@ -270,6 +280,26 @@ export default function Options(props) {
             const noBotQueueSetting = settings.find((s) => s.key === "noBotQueueId");
             if (noBotQueueSetting) {
                 setNoBotQueueId(noBotQueueSetting.value || "");
+            }
+            const pushEnabledSetting = settings.find((s) => s.key === "pushNotificationsEnabled");
+            if (pushEnabledSetting) {
+                setPushNotificationsEnabled(pushEnabledSetting.value);
+            }
+            const pushReminderEnabledSetting = settings.find((s) => s.key === "pushUnreadReminderEnabled");
+            if (pushReminderEnabledSetting) {
+                setPushUnreadReminderEnabled(pushReminderEnabledSetting.value);
+            }
+            const pushReminderMinSetting = settings.find((s) => s.key === "pushUnreadReminderMinutes");
+            if (pushReminderMinSetting) {
+                setPushUnreadReminderMinutes(pushReminderMinSetting.value || "5");
+            }
+            const pushReminderRepeatSetting = settings.find((s) => s.key === "pushUnreadReminderRepeatMinutes");
+            if (pushReminderRepeatSetting) {
+                setPushUnreadReminderRepeatMinutes(pushReminderRepeatSetting.value || "15");
+            }
+            const pushReminderMaxSetting = settings.find((s) => s.key === "pushUnreadReminderMaxCount");
+            if (pushReminderMaxSetting) {
+                setPushUnreadReminderMaxCount(pushReminderMaxSetting.value || "3");
             }
             api.get("/queue")
                 .then(({ data }) => {
@@ -497,6 +527,17 @@ export default function Options(props) {
         });
         toast.success("Operación actualizada con éxito.");
         setLoadingNoBotQueueId(false);
+    }
+
+    async function handlePushSetting(key, value, setter, setLoading) {
+        setter(String(value));
+        setLoading(true);
+        await update({
+            key,
+            value: String(value),
+        });
+        toast.success("Operación actualizada con éxito.");
+        setLoading(false);
     }
 
     async function handleHideConnectionTag(value) {
@@ -1149,6 +1190,116 @@ export default function Options(props) {
                             </Select>
                             <FormHelperText>{loadingTicketTagsMode && "Actualizando..."}</FormHelperText>
                         </FormControl>
+                    </Grid>
+                    {/* NOTIFICACIONES PUSH NO LEÍDOS */}
+                    <Grid xs={12} sm={6} md={6} item>
+                        <FormControl className={classes.selectContainer}>
+                            <InputLabel id="pushNotificationsEnabled-label">
+                                Notificaciones Push (Móvil / PC)
+                            </InputLabel>
+                            <Select
+                                labelId="pushNotificationsEnabled-label"
+                                value={pushNotificationsEnabled}
+                                onChange={(e) =>
+                                    handlePushSetting(
+                                        "pushNotificationsEnabled",
+                                        e.target.value,
+                                        setPushNotificationsEnabled,
+                                        setLoadingPushNotificationsEnabled
+                                    )
+                                }
+                            >
+                                <MenuItem value="enabled">Activado</MenuItem>
+                                <MenuItem value="disabled">Desactivado</MenuItem>
+                            </Select>
+                            <FormHelperText>{loadingPushNotificationsEnabled && "Actualizando..."}</FormHelperText>
+                        </FormControl>
+                    </Grid>
+                    <Grid xs={12} sm={6} md={6} item>
+                        <FormControl className={classes.selectContainer}>
+                            <InputLabel id="pushUnreadReminderEnabled-label">
+                                Recordatorios Push por no leídos
+                            </InputLabel>
+                            <Select
+                                labelId="pushUnreadReminderEnabled-label"
+                                value={pushUnreadReminderEnabled}
+                                onChange={(e) =>
+                                    handlePushSetting(
+                                        "pushUnreadReminderEnabled",
+                                        e.target.value,
+                                        setPushUnreadReminderEnabled,
+                                        setLoadingPushUnreadReminderEnabled
+                                    )
+                                }
+                            >
+                                <MenuItem value="enabled">Activado</MenuItem>
+                                <MenuItem value="disabled">Desactivado</MenuItem>
+                            </Select>
+                            <FormHelperText>{loadingPushUnreadReminderEnabled && "Actualizando..."}</FormHelperText>
+                        </FormControl>
+                    </Grid>
+                    <Grid xs={12} sm={4} md={4} item>
+                        <TextField
+                            label="1.er recordatorio Push (min)"
+                            type="number"
+                            variant="outlined"
+                            margin="dense"
+                            fullWidth
+                            inputProps={{ min: 1 }}
+                            value={pushUnreadReminderMinutes}
+                            onChange={(e) => setPushUnreadReminderMinutes(e.target.value)}
+                            onBlur={(e) =>
+                                handlePushSetting(
+                                    "pushUnreadReminderMinutes",
+                                    Math.max(1, Number(e.target.value) || 5),
+                                    setPushUnreadReminderMinutes,
+                                    setLoadingPushUnreadReminderMinutes
+                                )
+                            }
+                            helperText={loadingPushUnreadReminderMinutes ? "Actualizando..." : "Recomendado: 5 min"}
+                        />
+                    </Grid>
+                    <Grid xs={12} sm={4} md={4} item>
+                        <TextField
+                            label="Repetir recordatorio cada (min)"
+                            type="number"
+                            variant="outlined"
+                            margin="dense"
+                            fullWidth
+                            inputProps={{ min: 1 }}
+                            value={pushUnreadReminderRepeatMinutes}
+                            onChange={(e) => setPushUnreadReminderRepeatMinutes(e.target.value)}
+                            onBlur={(e) =>
+                                handlePushSetting(
+                                    "pushUnreadReminderRepeatMinutes",
+                                    Math.max(1, Number(e.target.value) || 15),
+                                    setPushUnreadReminderRepeatMinutes,
+                                    setLoadingPushUnreadReminderRepeatMinutes
+                                )
+                            }
+                            helperText={loadingPushUnreadReminderRepeatMinutes ? "Actualizando..." : "Recomendado: 15 min"}
+                        />
+                    </Grid>
+                    <Grid xs={12} sm={4} md={4} item>
+                        <TextField
+                            label="Máximo de recordatorios"
+                            type="number"
+                            variant="outlined"
+                            margin="dense"
+                            fullWidth
+                            inputProps={{ min: 1, max: 10 }}
+                            value={pushUnreadReminderMaxCount}
+                            onChange={(e) => setPushUnreadReminderMaxCount(e.target.value)}
+                            onBlur={(e) =>
+                                handlePushSetting(
+                                    "pushUnreadReminderMaxCount",
+                                    Math.max(1, Math.min(10, Number(e.target.value) || 3)),
+                                    setPushUnreadReminderMaxCount,
+                                    setLoadingPushUnreadReminderMaxCount
+                                )
+                            }
+                            helperText={loadingPushUnreadReminderMaxCount ? "Actualizando..." : "Recomendado: 3"}
+                        />
                     </Grid>
             </Grid>
 

@@ -48,6 +48,7 @@ import unifiedMessageRoutes from "./unifiedMessageRoutes";
 import facebookMessengerRoutes from "./facebookMessengerRoutes";
 import facebookWebhookRoutes from "./facebookWebhookRoutes"; // ✅ NUEVA IMPORTACIÓN
 import evolutionRoutes from "./evolutionRoutes";
+import pushRoutes from "./pushRoutes";
 
 const routes = Router();
 
@@ -100,5 +101,6 @@ routes.use(unifiedMessageRoutes);
 routes.use(facebookMessengerRoutes);
 routes.use(facebookWebhookRoutes); // ✅ NUEVA RUTA AGREGADA
 routes.use(evolutionRoutes);
+routes.use(pushRoutes);
 
 export default routes;

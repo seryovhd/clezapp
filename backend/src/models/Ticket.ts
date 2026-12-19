@@ -194,6 +194,13 @@ class Ticket extends Model<Ticket> {
 
   @Column
   autoCloseUserId: number | null;
+
+  @Column
+  lastPushReminderAt: Date | null;
+
+  @Default(0)
+  @Column
+  pushReminderCount: number;
 }
 
 export default Ticket;
