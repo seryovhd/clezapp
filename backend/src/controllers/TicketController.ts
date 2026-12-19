@@ -545,6 +545,25 @@ export const markAsRead = async (req: Request, res: Response): Promise<Response>
   return res.status(200).json({ ok: true });
 };
 
+export const scheduleAutoClose = async (req: Request, res: Response): Promise<Response> => {
+  const { ticketId } = req.params;
+  const { companyId, id: userId } = req.user;
+  const minutes = Math.max(1, Number(req.body?.minutes) || 0);
+
+  const ticket = await ShowTicketService(ticketId, companyId);
+  if (!ticket) {
+    return res.status(404).json({ error: "Ticket no encontrado" });
+  }
+
+  const autoCloseAt = new Date(Date.now() + minutes * 60 * 1000);
+  await ticket.update({
+    autoCloseAt,
+    autoCloseUserId: Number(userId)
+  });
+
+  return res.status(200).json({ autoCloseAt });
+};
+
 export const bulkTransfer = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = req.user;
   const ticketIds: number[] = Array.isArray(req.body?.ticketIds)

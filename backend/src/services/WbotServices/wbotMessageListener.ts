@@ -3248,6 +3248,9 @@ const handleMessage = async (
       groupContact
     );
     console.log(`TICKET ${ticket.id} | Contacto: ${contact.name} (${contact.number}) | Tipo: ${detectedMediaType} | Estado: ${ticket.status}`);
+    if (!msg.key.fromMe && ticket.autoCloseAt) {
+      await ticket.update({ autoCloseAt: null, autoCloseUserId: null });
+    }
     if (msg.key.fromMe && ticket?.flowWebhook) {
       console.log('Mensaje del bot, ignorando procesamiento de flujo');
       return;

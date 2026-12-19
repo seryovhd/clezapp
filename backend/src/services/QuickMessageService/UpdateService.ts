@@ -7,10 +7,12 @@ interface Data {
   userId: number | string;
   id?: number | string;
   geral?: boolean;
+  autoCloseEnabled?: boolean;
+  autoCloseMinutes?: number;
 }
 
 const UpdateService = async (data: Data): Promise<QuickMessage> => {
-  const { id, shortcode, message, userId, geral } = data;
+  const { id, shortcode, message, userId, geral, autoCloseEnabled, autoCloseMinutes } = data;
 
   const record = await QuickMessage.findByPk(id);
 
@@ -22,7 +24,9 @@ const UpdateService = async (data: Data): Promise<QuickMessage> => {
     shortcode,
     message,
     userId,
-	geral
+    geral,
+    ...(autoCloseEnabled !== undefined ? { autoCloseEnabled: Boolean(autoCloseEnabled) } : {}),
+    ...(autoCloseMinutes !== undefined ? { autoCloseMinutes: Math.max(1, Number(autoCloseMinutes) || 5) } : {})
   });
 
   return record;

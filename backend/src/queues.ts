@@ -16,12 +16,14 @@ import { getWbot } from "./libs/wbot";
 import Campaign from "./models/Campaign";
 import CampaignSetting from "./models/CampaignSetting";
 import CampaignShipping from "./models/CampaignShipping";
+import UpdateTicketService from "./services/TicketServices/UpdateTicketService";
 import Company from "./models/Company";
 import Contact from "./models/Contact";
 import ContactList from "./models/ContactList";
 import ContactListItem from "./models/ContactListItem";
 import Plan from "./models/Plan";
 import Schedule from "./models/Schedule";
+import Ticket from "./models/Ticket";
 import User from "./models/User";
 import Whatsapp from "./models/Whatsapp";
 import ShowFileService from "./services/FileServices/ShowService";
@@ -226,6 +228,28 @@ async function handleCloseTicketsAutomatic() {
         await processAIInactivityForCompany(c.id);
       } catch (eAi: any) {
         logger.error("❌ AI INACTIVITY CHECK -> ERROR:", eAi?.message || eAi);
+      }
+
+      try {
+        const dueTickets = await Ticket.findAll({
+          where: {
+            companyId: c.id,
+            status: "open",
+            autoCloseAt: { [Op.lte]: new Date() }
+          }
+        });
+        for (const t of dueTickets) {
+          await UpdateTicketService({
+            ticketData: {
+              status: "closed",
+              userId: t.autoCloseUserId || t.userId || null
+            },
+            ticketId: String(t.id),
+            companyId: c.id
+          });
+        }
+      } catch (eAutoClose: any) {
+        logger.error("❌ QUICKMESSAGE AUTO-CLOSE -> ERROR:", eAutoClose?.message || eAutoClose);
       }
 
     });

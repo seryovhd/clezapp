@@ -188,6 +188,12 @@ class Ticket extends Model<Ticket> {
 
   @Column
   aiInactivityNotifiedAt: Date;
+
+  @Column
+  autoCloseAt: Date | null;
+
+  @Column
+  autoCloseUserId: number | null;
 }
 
 export default Ticket;

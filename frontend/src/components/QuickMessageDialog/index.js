@@ -25,11 +25,15 @@ import MessageVariablesPicker from "../MessageVariablesPicker";
 import ButtonWithSpinner from "../ButtonWithSpinner";
 
 import {
+    Collapse,
     FormControl,
+    FormControlLabel,
+    FormHelperText,
     Grid,
     InputLabel,
     MenuItem,
     Select,
+    Switch,
 } from "@material-ui/core";
 import ConfirmationModal from "../ConfirmationModal";
 
@@ -85,6 +89,8 @@ const QuickMessageDialog = ({ open, onClose, quickemessageId, reload }) => {
         message: "",
         geral: false,
         status: true,
+        autoCloseEnabled: false,
+        autoCloseMinutes: 5,
     };
 
     const [confirmationOpen, setConfirmationOpen] = useState(false);
@@ -296,6 +302,44 @@ const QuickMessageDialog = ({ open, onClose, quickemessageId, reload }) => {
                                             </IconButton>
                                         </Grid>
                                     )}
+                                    <Grid xs={12} item>
+                                        <FormControlLabel
+                                            control={
+                                                <Switch
+                                                    checked={Boolean(values.autoCloseEnabled)}
+                                                    onChange={(e) => {
+                                                        const checked = e.target.checked;
+                                                        setFieldValue("autoCloseEnabled", checked);
+                                                        if (checked && (!values.autoCloseMinutes || Number(values.autoCloseMinutes) < 1)) {
+                                                            setFieldValue("autoCloseMinutes", 5);
+                                                        }
+                                                    }}
+                                                    color="primary"
+                                                    name="autoCloseEnabled"
+                                                />
+                                            }
+                                            label="Cierre automático al enviar"
+                                        />
+                                        <FormHelperText>
+                                            Si está activo, el ticket se cerrará automáticamente tras el tiempo indicado si el cliente no responde.
+                                        </FormHelperText>
+                                        <Collapse in={Boolean(values.autoCloseEnabled)}>
+                                            <div style={{ marginTop: 12 }}>
+                                                <Field
+                                                    as={TextField}
+                                                    label="Cerrar en (minutos)"
+                                                    name="autoCloseMinutes"
+                                                    type="number"
+                                                    inputProps={{ min: 1 }}
+                                                    variant="outlined"
+                                                    margin="dense"
+                                                    fullWidth
+                                                    error={touched.autoCloseMinutes && Boolean(errors.autoCloseMinutes)}
+                                                    helperText={touched.autoCloseMinutes && errors.autoCloseMinutes}
+                                                />
+                                            </div>
+                                        </Collapse>
+                                    </Grid>
                                 </Grid>
                             </DialogContent>
                             <DialogActions>

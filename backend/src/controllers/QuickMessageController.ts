@@ -27,7 +27,9 @@ type StoreData = {
   shortcode: string;
   message: string;
   userId: number | number;
-  geral: boolean;  
+  geral: boolean;
+  autoCloseEnabled?: boolean;
+  autoCloseMinutes?: number;
 };
 
 type FindParams = {

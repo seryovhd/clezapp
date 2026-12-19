@@ -13,7 +13,11 @@ import IconButton from "@material-ui/core/IconButton";
 import SearchIcon from "@material-ui/icons/Search";
 import TextField from "@material-ui/core/TextField";
 import InputAdornment from "@material-ui/core/InputAdornment";
-import CheckCircleIcon from '@material-ui/icons/CheckCircle';
+import AttachFileIcon from "@material-ui/icons/AttachFile";
+import AccessTimeIcon from "@material-ui/icons/AccessTime";
+import PublicIcon from "@material-ui/icons/Public";
+import PersonOutlineIcon from "@material-ui/icons/PersonOutline";
+import { Chip, Tooltip } from "@material-ui/core";
 
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import EditIcon from "@material-ui/icons/Edit";
@@ -274,13 +278,7 @@ const Quickemessages = () => {
               <TableCell align="center">
                 {i18n.t("quickMessages.table.shortcode")}
               </TableCell>
-
-              <TableCell align="center">
-                {i18n.t("quickMessages.table.mediaName")}
-              </TableCell>
-              <TableCell align="center">
-                {i18n.t("quickMessages.table.status")}
-              </TableCell>
+              <TableCell align="center">Detalles</TableCell>
               <TableCell align="center">
                 {i18n.t("quickMessages.table.actions")}
               </TableCell>
@@ -293,14 +291,63 @@ const Quickemessages = () => {
                   <TableCell align="center">{quickemessage.shortcode}</TableCell>
 
                   <TableCell align="center">
-                    {quickemessage.mediaName ?? "Sin adjunto"}
-                  </TableCell>
-                  <TableCell align="center">
-                    {quickemessage.geral === true ? (
-                      <CheckCircleIcon style={{ color: 'green' }} />
-                    ) : (
-                      ''
-                    )}
+                    <div
+                      style={{
+                        display: "inline-flex",
+                        flexWrap: "wrap",
+                        gap: 6,
+                        justifyContent: "center",
+                        alignItems: "center",
+                      }}
+                    >
+                      <Chip
+                        size="small"
+                        icon={
+                          quickemessage.geral ? (
+                            <PublicIcon style={{ fontSize: 14, color: "#00a884" }} />
+                          ) : (
+                            <PersonOutlineIcon style={{ fontSize: 14 }} />
+                          )
+                        }
+                        label={quickemessage.geral ? "Global" : "Personal"}
+                        variant="outlined"
+                        style={{
+                          fontSize: "0.72rem",
+                          height: 24,
+                          borderColor: quickemessage.geral ? "#00a884" : undefined,
+                          color: quickemessage.geral ? "#00a884" : undefined,
+                        }}
+                      />
+                      {quickemessage.autoCloseEnabled && (
+                        <Chip
+                          size="small"
+                          icon={<AccessTimeIcon style={{ fontSize: 14, color: "#f97316" }} />}
+                          label={`Cierre: ${quickemessage.autoCloseMinutes || 5} min`}
+                          variant="outlined"
+                          style={{
+                            fontSize: "0.72rem",
+                            height: 24,
+                            borderColor: "#f97316",
+                            color: "#f97316",
+                          }}
+                        />
+                      )}
+                      {quickemessage.mediaName && (
+                        <Tooltip title={quickemessage.mediaName}>
+                          <Chip
+                            size="small"
+                            icon={<AttachFileIcon style={{ fontSize: 14 }} />}
+                            label={quickemessage.mediaName}
+                            variant="outlined"
+                            style={{
+                              fontSize: "0.72rem",
+                              height: 24,
+                              maxWidth: 160,
+                            }}
+                          />
+                        </Tooltip>
+                      )}
+                    </div>
                   </TableCell>
                   <TableCell align="center">
                     {(profile === "admin" || profile === "supervisor" ||

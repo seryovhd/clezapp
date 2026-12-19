@@ -29,6 +29,8 @@ ticketRoutes.post("/tickets/:ticketId/postpone", isAuth, TicketController.postpo
 
 ticketRoutes.post("/tickets/:ticketId/read", isAuth, TicketController.markAsRead);
 
+ticketRoutes.post("/tickets/:ticketId/schedule-auto-close", isAuth, TicketController.scheduleAutoClose);
+
 ticketRoutes.post("/tickets/bulk-resolve", isAuth, TicketController.bulkResolve);
 
 ticketRoutes.post("/tickets/bulk-accept", isAuth, TicketController.bulkAccept);

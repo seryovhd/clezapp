@@ -7,7 +7,9 @@ interface Data {
   message: string;
   companyId: number | string;
   userId: number | string;
-  geral: boolean;  
+  geral: boolean;
+  autoCloseEnabled?: boolean;
+  autoCloseMinutes?: number;
 }
 
 const CreateService = async (data: Data): Promise<QuickMessage> => {
@@ -28,7 +30,11 @@ const CreateService = async (data: Data): Promise<QuickMessage> => {
     throw new AppError(err.message);
   }
 
-  const record = await QuickMessage.create(data);
+  const record = await QuickMessage.create({
+    ...data,
+    autoCloseEnabled: Boolean(data.autoCloseEnabled),
+    autoCloseMinutes: Math.max(1, Number(data.autoCloseMinutes) || 5)
+  });
 
   return record;
 };

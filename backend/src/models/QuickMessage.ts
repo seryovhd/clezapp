@@ -7,7 +7,8 @@ import {
   PrimaryKey,
   ForeignKey,
   BelongsTo,
-  AutoIncrement
+  AutoIncrement,
+  Default
 } from "sequelize-typescript";
 
 import Company from "./Company";
@@ -61,6 +62,14 @@ class QuickMessage extends Model<QuickMessage> {
   
   @Column
   mediaName: string;
+
+  @Default(false)
+  @Column
+  autoCloseEnabled: boolean;
+
+  @Default(5)
+  @Column
+  autoCloseMinutes: number;
 }
 
 export default QuickMessage;

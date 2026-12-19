@@ -1148,6 +1148,18 @@ const MessageInputCustom = (props) => {
   const socketManager = useContext(SocketContext);
   const [quickMessagesMode, setQuickMessagesMode] = useState("both");
   const [selectedQuickIndex, setSelectedQuickIndex] = useState(0);
+  const pendingAutoCloseRef = useRef(null);
+
+  useEffect(() => {
+    pendingAutoCloseRef.current = null;
+  }, [ticketId]);
+
+  const scheduleQuickAutoClose = (minutes) => {
+    if (!ticketId || ticketId === "undefined" || !(Number(minutes) > 0)) return;
+    api.post(`/tickets/${ticketId}/schedule-auto-close`, {
+      minutes: Number(minutes),
+    }).catch(() => {});
+  };
   const [isToolbarExpanded, setIsToolbarExpanded] = useState(() => {
     const saved = localStorage.getItem("ticketToolbarExpanded");
     return saved !== null ? saved === "true" : true;
@@ -1220,6 +1232,10 @@ const MessageInputCustom = (props) => {
     if (message.mediaPath) {
       handleQuickMessageClick(message);
     } else {
+      pendingAutoCloseRef.current =
+        message.autoCloseEnabled && Number(message.autoCloseMinutes) > 0
+          ? Number(message.autoCloseMinutes)
+          : null;
       updateInputMessage(message.message || "");
       setTimeout(() => {
         if (inputRef.current) {
@@ -1315,6 +1331,10 @@ const MessageInputCustom = (props) => {
         setMedias([file]);
 
         // Cargar el texto en el input para que el usuario pueda editarlo
+        pendingAutoCloseRef.current =
+          message.autoCloseEnabled && Number(message.autoCloseMinutes) > 0
+            ? Number(message.autoCloseMinutes)
+            : null;
         setInputMessage(message.message || "");
         setLoading(false);
 
@@ -1359,6 +1379,10 @@ const MessageInputCustom = (props) => {
             companyId: user?.companyId, // por si hub lo requiere
           });
         }
+        if (message.autoCloseEnabled && Number(message.autoCloseMinutes) > 0) {
+          scheduleQuickAutoClose(message.autoCloseMinutes);
+        }
+        pendingAutoCloseRef.current = null;
         setInputMessage("");
       } catch (err) {
         toastError(err);
@@ -1425,6 +1449,11 @@ const MessageInputCustom = (props) => {
           setPercentLoading(progress);
         },
       });
+
+      if (pendingAutoCloseRef.current) {
+        scheduleQuickAutoClose(pendingAutoCloseRef.current);
+        pendingAutoCloseRef.current = null;
+      }
 
       setLoading(false);
       setMedias([]);
@@ -1509,6 +1538,10 @@ const MessageInputCustom = (props) => {
       } else {
         await api.post(`/hub-message/${ticketId}`, message);
       }
+      if (!currentPrivate && pendingAutoCloseRef.current) {
+        scheduleQuickAutoClose(pendingAutoCloseRef.current);
+      }
+      pendingAutoCloseRef.current = null;
     } catch (err) {
       // Si la petición falla, restaurar el texto para que el operador no lo pierda
       setInputMessage(currentText);

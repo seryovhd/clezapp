@@ -252,6 +252,8 @@ por favor, espera, ¡te atenderemos en breve!`;
               aiInactivityNotifiedAt: null,
               typebotStatus: false,
               typebotSessionId: null,
+              autoCloseAt: null,
+              autoCloseUserId: null,
             }
           : {})
       }),
