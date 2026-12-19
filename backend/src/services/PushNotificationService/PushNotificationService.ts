@@ -1,4 +1,6 @@
 import webpush from "web-push";
+import fs from "fs";
+import path from "path";
 import { Op } from "sequelize";
 import PushSubscription from "../../models/PushSubscription";
 import Ticket from "../../models/Ticket";
@@ -12,12 +14,35 @@ let vapidConfigured = false;
 
 const ensureVapidConfigured = (): boolean => {
   if (vapidConfigured) return true;
-  const publicKey = process.env.VAPID_PUBLIC_KEY;
-  const privateKey = process.env.VAPID_PRIVATE_KEY;
+  let publicKey = process.env.VAPID_PUBLIC_KEY;
+  let privateKey = process.env.VAPID_PRIVATE_KEY;
   const subject = process.env.VAPID_SUBJECT || "mailto:admin@clezapp.local";
 
   if (!publicKey || !privateKey) {
-    return false;
+    try {
+      const keys = webpush.generateVAPIDKeys();
+      publicKey = keys.publicKey;
+      privateKey = keys.privateKey;
+      process.env.VAPID_PUBLIC_KEY = publicKey;
+      process.env.VAPID_PRIVATE_KEY = privateKey;
+      process.env.VAPID_SUBJECT = subject;
+
+      const envPath = path.resolve(process.cwd(), ".env");
+      if (fs.existsSync(envPath)) {
+        const current = fs.readFileSync(envPath, "utf8");
+        if (!current.includes("VAPID_PUBLIC_KEY=")) {
+          const sep = current.endsWith("\n") || current === "" ? "" : "\n";
+          fs.appendFileSync(
+            envPath,
+            `${sep}VAPID_PUBLIC_KEY=${publicKey}\nVAPID_PRIVATE_KEY=${privateKey}\nVAPID_SUBJECT=${subject}\n`
+          );
+        }
+      }
+      logger.info("[Push] Llaves VAPID autogeneradas en .env");
+    } catch (err: any) {
+      logger.error(`[Push] No se pudieron generar llaves VAPID: ${err?.message || err}`);
+      return false;
+    }
   }
 
   webpush.setVapidDetails(subject, publicKey, privateKey);
@@ -26,6 +51,7 @@ const ensureVapidConfigured = (): boolean => {
 };
 
 export const getVapidPublicKey = (): string | null => {
+  if (!ensureVapidConfigured()) return null;
   return process.env.VAPID_PUBLIC_KEY || null;
 };
 
