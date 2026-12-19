@@ -8,7 +8,7 @@ import Select from "@material-ui/core/Select";
 import FormControl from "@material-ui/core/FormControl";
 import InputLabel from "@material-ui/core/InputLabel";
 import MenuItem from "@material-ui/core/MenuItem";
-import { Grid, ListItemText, Typography, makeStyles } from "@material-ui/core";
+import { Avatar, Box, Grid, ListItemText, Typography, makeStyles } from "@material-ui/core";
 
 import DialogActions from "@material-ui/core/DialogActions";
 import DialogContent from "@material-ui/core/DialogContent";
@@ -44,6 +44,7 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, on
   const [searchParam, setSearchParam] = useState("");
   const [selectedUser, setSelectedUser] = useState(null);
   const [selectedQueue, setSelectedQueue] = useState("");
+  const [internalNote, setInternalNote] = useState("");
   const classes = useStyles();
   const { findAll: findAllQueues } = useQueues();
   const isMounted = useRef(true);
@@ -73,10 +74,6 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, on
       if (whatsappId !== null && whatsappId !== undefined) {
         setSelectedWhatsapp(whatsappId)
       }
-
-      if (user.queues.length === 1) {
-        setSelectedQueue(user.queues[0].id)
-      }
       fetchContacts();
       setLoading(false);
     }, 200);
@@ -100,10 +97,7 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, on
   }, [modalOpen]);
 
   useEffect(() => {
-    if (!modalOpen || searchParam.length < 3) {
-      setLoading(false);
-      return;
-    }
+    if (!modalOpen) return;
     const delayDebounceFn = setTimeout(() => {
       setLoading(true);
       const fetchUsers = async () => {
@@ -111,16 +105,20 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, on
           const { data } = await api.get("/users/", {
             params: { searchParam },
           });
-          setOptions(data.users);
-          setLoading(false);
+          if (isMounted.current) {
+            setOptions(Array.isArray(data.users) ? data.users : []);
+            setLoading(false);
+          }
         } catch (err) {
-          setLoading(false);
+          if (isMounted.current) {
+            setLoading(false);
+          }
           toastError(err);
         }
       };
 
       fetchUsers();
-    }, 500);
+    }, searchParam ? 300 : 50);
     return () => clearTimeout(delayDebounceFn);
   }, [searchParam, modalOpen]);
 
@@ -128,12 +126,13 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, on
     onClose();
     setSearchParam("");
     setSelectedUser(null);
+    setSelectedQueue("");
+    setInternalNote("");
   };
 
   const handleSaveTicket = async (e) => {
     e.preventDefault();
     if (!ticketid && (!Array.isArray(ticketIds) || ticketIds.length === 0)) return;
-    /* if (!selectedQueue || selectedQueue === "") return; */
     setLoading(true);
     try {
       let data = {};
@@ -142,7 +141,13 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, on
         data.userId = selectedUser.id;
       }
 
-      if (selectedQueue && selectedQueue !== null) {
+      if (selectedQueue === "__NONE__") {
+        data.queueId = null;
+        if (!selectedUser) {
+          data.status = "pending";
+          data.userId = null;
+        }
+      } else if (selectedQueue && selectedQueue !== null) {
         data.queueId = selectedQueue;
 
         if (!selectedUser) {
@@ -152,12 +157,30 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, on
       }
 
       if (selectedWhatsapp) {
-        data.whatsappId = selectedWhatsapp
+        data.whatsappId = selectedWhatsapp;
       }
+
+      const trimmedNote = internalNote.trim();
+      const privateNoteBody = trimmedNote
+        ? `🔄 *Transferido por ${user?.name || "Asesor"}:*\n${trimmedNote}`
+        : "";
+
       if (Array.isArray(ticketIds) && ticketIds.length > 0) {
+        if (privateNoteBody) {
+          await Promise.allSettled(
+            ticketIds.map((id) =>
+              api.post(`/messages/${id}`, {
+                body: privateNoteBody,
+                isPrivate: true,
+                fromMe: true,
+                read: 1,
+              })
+            )
+          );
+        }
         await api.post("/tickets/bulk-transfer", {
           ticketIds,
-          queueId: selectedQueue || null,
+          queueId: selectedQueue === "__NONE__" ? null : (selectedQueue || undefined),
           userId: selectedUser?.id || null,
         });
         setLoading(false);
@@ -168,8 +191,19 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, on
         return;
       }
 
+      if (privateNoteBody) {
+        await api.post(`/messages/${ticketid}`, {
+          body: privateNoteBody,
+          isPrivate: true,
+          fromMe: true,
+          read: 1,
+        });
+      }
+
       await api.put(`/tickets/${ticketid}`, data);
 
+      setLoading(false);
+      handleClose();
       history.push(`/tickets`);
     } catch (err) {
       setLoading(false);
@@ -189,12 +223,22 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, on
         </DialogTitle>
         <DialogContent dividers>
           <Autocomplete
-            style={{ width: 300, marginBottom: 20 }}
-            getOptionLabel={(option) => `${option.name}`}
+            style={{ width: "100%", minWidth: 320, marginBottom: 16 }}
+            value={selectedUser}
+            openOnFocus
+            getOptionLabel={(option) => (option?.name ? `${option.name}` : "")}
+            getOptionSelected={(option, value) => option.id === value?.id}
             onChange={(e, newValue) => {
               setSelectedUser(newValue);
               if (newValue != null && Array.isArray(newValue.queues)) {
                 setQueues(newValue.queues);
+                if (newValue.queues.length === 0) {
+                  setSelectedQueue("__NONE__");
+                } else if (newValue.queues.length === 1) {
+                  setSelectedQueue(newValue.queues[0].id);
+                } else {
+                  setSelectedQueue("");
+                }
               } else {
                 setQueues(allQueues);
                 setSelectedQueue("");
@@ -202,10 +246,38 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, on
             }}
             options={options}
             filterOptions={filterOptions}
-            freeSolo
             autoHighlight
             noOptionsText={i18n.t("transferTicketModal.noOptions")}
             loading={loading}
+            renderOption={(option) => (
+              <Box display="flex" alignItems="center" style={{ gap: 10 }}>
+                <Box position="relative" display="inline-flex">
+                  <Avatar
+                    style={{
+                      width: 28,
+                      height: 28,
+                      fontSize: 13,
+                      backgroundColor: "#00a884",
+                    }}
+                  >
+                    {(option.name || "U").charAt(0).toUpperCase()}
+                  </Avatar>
+                  <span
+                    style={{
+                      position: "absolute",
+                      right: 0,
+                      bottom: 0,
+                      width: 9,
+                      height: 9,
+                      borderRadius: "50%",
+                      backgroundColor: option.online ? "#22c55e" : "#ef4444",
+                      border: "1.5px solid #fff",
+                    }}
+                  />
+                </Box>
+                <Typography variant="body2">{option.name}</Typography>
+              </Box>
+            )}
             renderInput={(params) => (
               <TextField
                 {...params}
@@ -228,21 +300,47 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, on
             )}
           />
           <FormControl variant="outlined" className={classes.maxWidth}>
-            <InputLabel>
-              {i18n.t("transferTicketModal.fieldQueueLabel")}
+            <InputLabel id="transfer-queue-label">
+              Departamento/Fila
             </InputLabel>
             <Select
+              labelId="transfer-queue-label"
               value={selectedQueue}
               onChange={(e) => setSelectedQueue(e.target.value)}
-              label={i18n.t("transferTicketModal.fieldQueuePlaceholder")}
+              label="Departamento/Fila"
             >
+              <MenuItem value="__NONE__">
+                <em>Sin Fila / Ninguno</em>
+              </MenuItem>
               {queues.map((queue) => (
                 <MenuItem key={queue.id} value={queue.id}>
-                  {queue.name}
+                  <Box display="flex" alignItems="center" style={{ gap: 8 }}>
+                    <span
+                      style={{
+                        width: 10,
+                        height: 10,
+                        borderRadius: "50%",
+                        backgroundColor: queue.color || "#9ca3af",
+                        display: "inline-block",
+                      }}
+                    />
+                    <span>{queue.name}</span>
+                  </Box>
                 </MenuItem>
               ))}
             </Select>
           </FormControl>
+          <TextField
+            label="Nota interna (privada)"
+            placeholder="Ej: El cliente necesita atención especializada en facturación."
+            multiline
+            rows={3}
+            fullWidth
+            variant="outlined"
+            value={internalNote}
+            onChange={(e) => setInternalNote(e.target.value)}
+            style={{ marginTop: 15 }}
+          />
           {/* CONEXAO */}
           <Grid container spacing={2} style={{ marginTop: '15px' }}>
             <Grid xs={12} item>

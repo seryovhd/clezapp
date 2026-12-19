@@ -189,14 +189,18 @@ const UpdateTicketService = async ({
             const msgtxt = `*Mensaje automático*:
 Has sido transferido al departamento *${queue?.name}*
 por favor, espera, ¡te atenderemos en breve!`;
-            await SendWhatsAppMessage({ body: msgtxt, ticket });
+            SendWhatsAppMessage({ body: msgtxt, ticket }).catch((transfErr) => {
+              console.warn("[UpdateTicketService] No se pudo enviar notificación de transferencia:", transfErr);
+            });
           } else if (oldUserId !== userId && oldQueueId === queueId && !isNil(oldUserId) && !isNil(userId)) {
             // Mensagem de transferencia do ATENDENTE
             const nome = await ShowUserService(ticketData.userId);
             const msgtxt = `*Mensaje automático*:
 Has sido transferido al agente *${nome?.name}*
 por favor, espera, ¡te atenderemos en breve!`;
-            await SendWhatsAppMessage({ body: msgtxt, ticket });
+            SendWhatsAppMessage({ body: msgtxt, ticket }).catch((transfErr) => {
+              console.warn("[UpdateTicketService] No se pudo enviar notificación de transferencia:", transfErr);
+            });
           } else if (oldUserId !== userId && !isNil(oldUserId) && !isNil(userId) && oldQueueId !== queueId && !isNil(oldQueueId) && !isNil(queueId)) {
             // Mensagem de transferencia do ATENDENTE e da FILA
             const queue = await Queue.findByPk(queueId);
@@ -204,13 +208,17 @@ por favor, espera, ¡te atenderemos en breve!`;
             const msgtxt = `*Mensaje automático*:
 Has sido transferido al departamento *${queue?.name}* y contarás con la asistencia de *${nome?.name}*
 por favor, espera, ¡te atenderemos en breve!`;
-            await SendWhatsAppMessage({ body: msgtxt, ticket });
+            SendWhatsAppMessage({ body: msgtxt, ticket }).catch((transfErr) => {
+              console.warn("[UpdateTicketService] No se pudo enviar notificación de transferencia:", transfErr);
+            });
           } else if (oldUserId !== undefined && isNil(userId) && oldQueueId !== queueId && !isNil(queueId)) {
             const queue = await Queue.findByPk(queueId);
             const msgtxt = `*Mensaje automático*:
 Has sido transferido al departamento *${queue?.name}*
 por favor, espera, ¡te atenderemos en breve!`;
-            await SendWhatsAppMessage({ body: msgtxt, ticket });
+            SendWhatsAppMessage({ body: msgtxt, ticket }).catch((transfErr) => {
+              console.warn("[UpdateTicketService] No se pudo enviar notificación de transferencia:", transfErr);
+            });
           }
         } catch (transfErr) {
           console.warn("[UpdateTicketService] No se pudo enviar notificación de transferencia:", transfErr);

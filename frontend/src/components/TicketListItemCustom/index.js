@@ -537,6 +537,7 @@ const TicketListItemCustom = ({
   const { profile } = user;
   const [transferTicketModalOpen, setTransferTicketModalOpen] = useState(false);
   const [menuAnchorEl, setMenuAnchorEl] = useState(null);
+  const [contextMenuPosition, setContextMenuPosition] = useState(null);
   const [postponeModalOpen, setPostponeModalOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const presenceMessage = {
@@ -694,12 +695,25 @@ const TicketListItemCustom = ({
 
   const handleOpenMenu = (e) => {
     e.stopPropagation();
+    setContextMenuPosition(null);
     setMenuAnchorEl(e.currentTarget);
+  };
+
+  const handleContextMenu = (e) => {
+    if (ticket.status !== "open" || ticket.isGroup || selectionMode) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setMenuAnchorEl(null);
+    setContextMenuPosition({
+      mouseX: e.clientX + 2,
+      mouseY: e.clientY - 6,
+    });
   };
 
   const handleCloseMenu = (e) => {
     if (e && e.stopPropagation) e.stopPropagation();
     setMenuAnchorEl(null);
+    setContextMenuPosition(null);
   };
 
   const handleReturnTicket = async (id) => {
@@ -842,6 +856,7 @@ const TicketListItemCustom = ({
       <ListItem
         button
         onClick={handleSelectTicket}
+        onContextMenu={handleContextMenu}
         onMouseEnter={handleMouseEnter}
         selected={isSelected}
         style={{ contentVisibility: "auto", containIntrinsicSize: "84px" }}
@@ -1144,13 +1159,19 @@ const TicketListItemCustom = ({
                   </Button>
                 </Tooltip>
                 <Menu
-                  anchorEl={menuAnchorEl}
-                  open={Boolean(menuAnchorEl)}
+                  open={Boolean(menuAnchorEl) || Boolean(contextMenuPosition)}
                   onClose={handleCloseMenu}
                   onClick={(e) => e.stopPropagation()}
-                  getContentAnchorEl={null}
-                  anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-                  transformOrigin={{ vertical: "top", horizontal: "right" }}
+                  anchorReference={contextMenuPosition ? "anchorPosition" : "anchorEl"}
+                  anchorPosition={
+                    contextMenuPosition
+                      ? { top: contextMenuPosition.mouseY, left: contextMenuPosition.mouseX }
+                      : undefined
+                  }
+                  anchorEl={menuAnchorEl}
+                  getContentAnchorEl={contextMenuPosition ? undefined : null}
+                  anchorOrigin={contextMenuPosition ? undefined : { vertical: "bottom", horizontal: "right" }}
+                  transformOrigin={contextMenuPosition ? undefined : { vertical: "top", horizontal: "right" }}
                 >
                   <MenuItem
                     dense
