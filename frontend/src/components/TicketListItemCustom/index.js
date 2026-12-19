@@ -577,7 +577,7 @@ const TicketListItemCustom = ({
     // Solo mostrar en tickets abiertos (Atendiendo) o pendientes (Esperando)
     if (ticket.status !== "open" && ticket.status !== "pending") return null;
 
-    const dateStr = ticket.updatedAt || ticket.createdAt;
+    const dateStr = ticket.lastMessageAt || ticket.updatedAt || ticket.createdAt;
     if (!dateStr) return null;
 
     try {
@@ -1031,15 +1031,15 @@ const TicketListItemCustom = ({
         }}>
           <div className={classes.secondaryInfoCol}>
             {/* Hora de último mensaje (Fijo arriba a la derecha) */}
-            {ticket.updatedAt && (
+            {(ticket.lastMessageAt || ticket.updatedAt) && (
               <Typography
                 className={classes.lastMessageTime}
                 component="span"
                 variant="body2"
               >
-                {isSameDay(parseISO(ticket.updatedAt), new Date())
-                  ? format(parseISO(ticket.updatedAt), "HH:mm")
-                  : format(parseISO(ticket.updatedAt), "dd/MM/yyyy")}
+                {isSameDay(parseISO(ticket.lastMessageAt || ticket.updatedAt), new Date())
+                  ? format(parseISO(ticket.lastMessageAt || ticket.updatedAt), "HH:mm")
+                  : format(parseISO(ticket.lastMessageAt || ticket.updatedAt), "dd/MM/yyyy")}
               </Typography>
             )}
 
@@ -1273,6 +1273,7 @@ export default React.memo(TicketListItemCustom, (prevProps, nextProps) => {
   return (
     p.id === n.id &&
     p.updatedAt === n.updatedAt &&
+    p.lastMessageAt === n.lastMessageAt &&
     p.unreadMessages === n.unreadMessages &&
     p.lastMessage === n.lastMessage &&
     p.status === n.status &&

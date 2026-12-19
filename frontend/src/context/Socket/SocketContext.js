@@ -149,7 +149,8 @@ const SocketManager = {
       this.currentUserId = userId;
       
       this.currentSocket = openSocket(process.env.REACT_APP_BACKEND_URL, {
-        transports: ["websocket"],
+        transports: ["websocket", "polling"],
+        upgrade: true,
         pingTimeout: 60000,
         pingInterval: 25000,
         reconnection: true,

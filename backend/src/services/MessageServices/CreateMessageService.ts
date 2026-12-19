@@ -72,6 +72,17 @@ const CreateMessageService = async ({
     throw new Error("ERR_CREATING_MESSAGE");
   }
 
+  if (!messageData.isPrivate) {
+    const msgDate = message.createdAt || new Date();
+    await Ticket.update(
+      { lastMessageAt: msgDate },
+      { where: { id: message.ticketId } }
+    );
+    if (message.ticket) {
+      message.ticket.lastMessageAt = msgDate;
+    }
+  }
+
   const io = getIO();
   let emitTarget = io.to(message.ticketId.toString())
     .to(`company-${companyId}-mainchannel`)

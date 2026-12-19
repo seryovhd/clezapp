@@ -286,8 +286,27 @@ const TicketsListCustom = (props) => {
       }
     };
 
+    const resyncTickets = () => {
+      joinCurrentStatus();
+      if (socketReloadTimer.current) {
+        clearTimeout(socketReloadTimer.current);
+      }
+      socketReloadTimer.current = setTimeout(() => {
+        loadTickets(1, true, true);
+      }, 400);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        resyncTickets();
+      }
+    };
+
     joinCurrentStatus();
     socket.on("ready", joinCurrentStatus);
+    socket.on("reconnect", resyncTickets);
+    window.addEventListener("online", resyncTickets);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     const handleSocketEvent = (data) => {
       unstable_batchedUpdates(() => {
@@ -510,6 +529,14 @@ const TicketsListCustom = (props) => {
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
       }
+      socket.off("ready", joinCurrentStatus);
+      socket.off("reconnect", resyncTickets);
+      socket.off(`company-${companyId}-ticket`, handleSocketEvent);
+      socket.off(`company-${companyId}-appMessage`, handleSocketEvent);
+      socket.off(`company-${companyId}-contact`, handleContactEvent);
+      socket.off(`company-${companyId}-settings`, handleSettingsEvent);
+      window.removeEventListener("online", resyncTickets);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       socket.disconnect();
     };
   }, [status, socketManager]);

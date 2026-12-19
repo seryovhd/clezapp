@@ -201,6 +201,9 @@ class Ticket extends Model<Ticket> {
   @Default(0)
   @Column
   pushReminderCount: number;
+
+  @Column
+  lastMessageAt: Date | null;
 }
 
 export default Ticket;
