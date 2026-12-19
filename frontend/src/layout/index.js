@@ -29,6 +29,7 @@ import MainListItems from "./MainListItems";
 import NotificationsPopOver from "../components/NotificationsPopOver";
 import NotificationsVolume from "../components/NotificationsVolume";
 import PushNotificationsToggle from "../components/PushNotificationsToggle";
+import { syncPushIfPermitted } from "../utils/pushNotifications";
 import UserModal from "../components/UserModal";
 import { AuthContext } from "../context/Auth/AuthContext";
 import UserLanguageSelector from "../components/UserLanguageSelector";
@@ -257,6 +258,12 @@ const LoggedInLayout = ({ children }) => {
     handleCloseMenu();
     handleLogout();
   };
+  useEffect(() => {
+    if (user?.id) {
+      syncPushIfPermitted().catch(() => {});
+    }
+  }, [user?.id]);
+
   useEffect(() => {
     if (document.body.offsetWidth > 1800) {
       setDrawerOpen(true);

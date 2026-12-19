@@ -28,6 +28,12 @@ export const subscribeToPush = async () => {
     throw new Error("Tu navegador no soporta notificaciones push");
   }
 
+  localStorage.removeItem("pushOptOut");
+
+  if (Notification.permission === "denied") {
+    throw new Error("Notificaciones bloqueadas en el navegador. Haz clic en el candado/icono junto a la URL → Notificaciones → Permitir y recarga.");
+  }
+
   const permission = await Notification.requestPermission();
   if (permission !== "granted") {
     throw new Error("Permiso de notificaciones denegado");
@@ -55,7 +61,15 @@ export const subscribeToPush = async () => {
   return subscription;
 };
 
+export const syncPushIfPermitted = async () => {
+  if (!isPushSupported()) return null;
+  if (localStorage.getItem("pushOptOut") === "true") return null;
+  if (Notification.permission !== "granted") return null;
+  return subscribeToPush();
+};
+
 export const unsubscribeFromPush = async () => {
+  localStorage.setItem("pushOptOut", "true");
   const subscription = await getActivePushSubscription();
   if (subscription) {
     await api.post("/push/unsubscribe", { endpoint: subscription.endpoint }).catch(() => {});

@@ -21,6 +21,7 @@ import alertSound from "../../assets/sound.mp3";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { i18n } from "../../translate/i18n";
 import toastError from "../../errors/toastError";
+import { syncPushIfPermitted } from "../../utils/pushNotifications";
 
 const useStyles = makeStyles(theme => ({
 	tabContainer: {
@@ -111,8 +112,8 @@ const NotificationsPopOver = (volume) => {
 
 		if (!("Notification" in window)) {
 			console.log("This browser doesn't support notifications");
-		} else {
-			Notification.requestPermission();
+		} else if (Notification.permission === "granted") {
+			syncPushIfPermitted().catch(() => {});
 		}
 	}, [play]);
 
