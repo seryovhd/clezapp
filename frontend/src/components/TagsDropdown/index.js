@@ -359,8 +359,8 @@ export function TagsDropdown({ ticket }) {
               {selectedCount === 0
                 ? "Etiquetas"
                 : selectedCount === 1
-                ? selectedTags[0]?.name || "1 seleccionada"
-                : `${selectedCount} seleccionadas`}
+                  ? selectedTags[0]?.name || "1 seleccionada"
+                  : `${selectedCount} seleccionadas`}
             </span>
           </Button>
         </Tooltip>
@@ -427,6 +427,27 @@ export function TagsDropdown({ ticket }) {
           )}
         </div>
         <Divider />
+
+        {selectedCount > 0 && (
+          <>
+            <div
+              className={classes.footerAction}
+              style={{
+                color: theme.palette.error.main,
+                cursor: "pointer",
+                justifyContent: "flex-start",
+              }}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={handleClearAllTags}
+              role="button"
+              tabIndex={0}
+            >
+              <ClearAllIcon fontSize="small" />
+              <span>Quitar Etiquetas</span>
+            </div>
+            <Divider />
+          </>
+        )}
 
         <div className={classes.listScroll}>
           {tags.length === 0 ? (

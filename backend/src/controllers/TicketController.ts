@@ -571,6 +571,10 @@ export const bulkTransfer = async (req: Request, res: Response): Promise<Respons
     : [];
   const queueId = req.body?.queueId !== undefined && req.body?.queueId !== "" ? Number(req.body.queueId) : undefined;
   const targetUserId = req.body?.userId !== undefined && req.body?.userId !== "" ? Number(req.body.userId) : undefined;
+  const targetWhatsappId =
+    req.body?.whatsappId !== undefined && req.body?.whatsappId !== "" && req.body?.whatsappId !== null
+      ? String(req.body.whatsappId)
+      : undefined;
 
   if (ticketIds.length === 0) {
     return res.status(400).json({ error: "No se enviaron tickets válidos" });
@@ -582,6 +586,7 @@ export const bulkTransfer = async (req: Request, res: Response): Promise<Respons
       await UpdateTicketService({
         ticketData: {
           ...(queueId !== undefined ? { queueId } : {}),
+          ...(targetWhatsappId !== undefined ? { whatsappId: targetWhatsappId } : {}),
           ...(targetUserId !== undefined ? { userId: targetUserId, status: "open" } : { userId: null, status: "pending" })
         },
         ticketId: String(id),

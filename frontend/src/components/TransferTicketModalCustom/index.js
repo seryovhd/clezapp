@@ -63,23 +63,38 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, on
     if (!modalOpen) return;
     setLoading(true);
     const delayDebounceFn = setTimeout(() => {
-      const fetchContacts = async () => {
-        api
-          .get(`/whatsapp`, { params: { companyId, session: 0 } })
-          .then(({ data }) => {
-            if (isMounted.current) setWhatsapps(data);
-          });
+      const fetchConnectionsAndTicket = async () => {
+        try {
+          const [whatsappRes, ticketRes] = await Promise.all([
+            api.get(`/whatsapp`, { params: { companyId, session: 0 } }),
+            ticketid ? api.get(`/tickets/${ticketid}`) : Promise.resolve(null),
+          ]);
+          if (!isMounted.current) return;
+
+          const allList = Array.isArray(whatsappRes?.data) ? whatsappRes.data : [];
+          const connectedList = allList.filter((w) => w.status === "CONNECTED");
+          setWhatsapps(connectedList);
+
+          const ticketWppId = ticketRes?.data?.whatsappId;
+          const preferredId =
+            ticketWppId && connectedList.some((w) => w.id === ticketWppId)
+              ? ticketWppId
+              : whatsappId && connectedList.some((w) => w.id === whatsappId)
+              ? whatsappId
+              : connectedList[0]?.id || "";
+          setSelectedWhatsapp(preferredId);
+        } catch (err) {
+          // fallback silencioso
+        } finally {
+          if (isMounted.current) setLoading(false);
+        }
       };
 
-      if (whatsappId !== null && whatsappId !== undefined) {
-        setSelectedWhatsapp(whatsappId)
-      }
-      fetchContacts();
-      setLoading(false);
-    }, 200);
+      fetchConnectionsAndTicket();
+    }, 100);
     return () => clearTimeout(delayDebounceFn);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modalOpen])
+  }, [modalOpen, ticketid])
 
   useEffect(() => {
     if (!modalOpen) return;
@@ -182,6 +197,7 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, on
           ticketIds,
           queueId: selectedQueue === "__NONE__" ? null : (selectedQueue || undefined),
           userId: selectedUser?.id || null,
+          whatsappId: selectedWhatsapp || undefined,
         });
         setLoading(false);
         if (typeof onBulkSuccess === "function") {
@@ -372,21 +388,34 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, on
                   return whatsapp?.name || "Seleccione una conexión"
                 }}
               >
-                {whatsapps?.length > 0 &&
+                {whatsapps?.length > 0 ? (
                   whatsapps.map((whatsapp, key) => (
                     <MenuItem dense key={key} value={whatsapp.id}>
                       <ListItemText
                         primary={
-                          <>
-                            {/* {IconChannel(whatsapp.channel)} */}
-                            <Typography component="span" style={{ fontSize: 14, marginLeft: "10px", display: "inline-flex", alignItems: "center", lineHeight: "2" }}>
-                              {whatsapp.name} &nbsp; <p className={(whatsapp.status) === 'CONNECTED' ? classes.online : classes.offline} >({whatsapp.status})</p>
+                          <Box display="flex" alignItems="center" style={{ gap: 8 }}>
+                            <span
+                              style={{
+                                width: 9,
+                                height: 9,
+                                borderRadius: "50%",
+                                backgroundColor: "#22c55e",
+                                display: "inline-block",
+                              }}
+                            />
+                            <Typography component="span" style={{ fontSize: 14 }}>
+                              {whatsapp.name} (CONNECTED)
                             </Typography>
-                          </>
+                          </Box>
                         }
                       />
                     </MenuItem>
-                  ))}
+                  ))
+                ) : (
+                  <MenuItem dense disabled value="">
+                    No hay conexiones activas (CONNECTED)
+                  </MenuItem>
+                )}
               </Select>
             </Grid>
           </Grid>
