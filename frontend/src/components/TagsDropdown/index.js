@@ -257,6 +257,9 @@ export function TagsDropdown({ ticket }) {
       : [...selectedTags, tag];
 
     setSelectedTags(nextSelected);
+    if (searchQuery) {
+      setSearchQuery("");
+    }
     keepSearchFocus();
     await syncWithServer(nextSelected);
     keepSearchFocus();
@@ -443,7 +446,7 @@ export function TagsDropdown({ ticket }) {
               tabIndex={0}
             >
               <ClearAllIcon fontSize="small" />
-              <span>Quitar Etiquetas</span>
+              <span>Quitar etiquetas</span>
             </div>
             <Divider />
           </>
