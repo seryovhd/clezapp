@@ -1311,6 +1311,7 @@ export default React.memo(TicketListItemCustom, (prevProps, nextProps) => {
     p.contact?.name === n.contact?.name &&
     p.contact?.disableBot === n.contact?.disableBot &&
     p.contact?.profilePicUrl === n.contact?.profilePicUrl &&
+    p.whatsappId === n.whatsappId &&
     p.whatsapp?.name === n.whatsapp?.name &&
     p.queue?.name === n.queue?.name &&
     p.queue?.color === n.queue?.color &&

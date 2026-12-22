@@ -228,11 +228,18 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, on
   };
 
   return (
-    <Dialog open={modalOpen} onClose={handleClose} maxWidth="lg" scroll="paper" PaperProps={{
-      style: {
-        borderRadius: 15
-      }
-    }}>
+    <Dialog
+      open={modalOpen}
+      onClose={handleClose}
+      onClick={(e) => e.stopPropagation()}
+      maxWidth="lg"
+      scroll="paper"
+      PaperProps={{
+        style: {
+          borderRadius: 15
+        }
+      }}
+    >
       <form onSubmit={handleSaveTicket}>
         <DialogTitle id="form-dialog-title">
           {i18n.t("transferTicketModal.title")}
@@ -361,7 +368,6 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid, ticketIds, on
           <Grid container spacing={2} style={{ marginTop: '15px' }}>
             <Grid xs={12} item>
               <Select
-                required
                 fullWidth
                 displayEmpty
                 variant="outlined"

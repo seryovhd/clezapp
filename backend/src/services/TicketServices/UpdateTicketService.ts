@@ -277,7 +277,12 @@ por favor, espera, ¡te atenderemos en breve!`;
         : Promise.resolve(),
     ]);
 
-    await ticket.reload();
+    await ticket.reload({
+      include: [
+        { model: Queue, as: "queue", attributes: ["id", "name", "color", "promptId"] },
+        { model: Whatsapp, as: "whatsapp", attributes: ["id", "name", "type", "status", "promptId"] }
+      ]
+    });
 
     if (
       !ticketData.skipQueueWelcome &&
@@ -319,7 +324,12 @@ por favor, espera, ¡te atenderemos en breve!`;
         }
 
         await ticket.update(pendingBotUpdate);
-        await ticket.reload();
+        await ticket.reload({
+      include: [
+        { model: Queue, as: "queue", attributes: ["id", "name", "color", "promptId"] },
+        { model: Whatsapp, as: "whatsapp", attributes: ["id", "name", "type", "status", "promptId"] }
+      ]
+    });
       }
     }
 
@@ -379,6 +389,7 @@ por favor, espera, ¡te atenderemos en breve!`;
     return { ticket, oldStatus, oldUserId };
   } catch (err) {
     Sentry.captureException(err);
+    throw err;
   }
 };
 
