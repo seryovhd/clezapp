@@ -379,7 +379,7 @@ const TicketActionButtonsCustom = ({ ticket, handleClose }) => {
 						}}
 					/>
 					<ConfirmationModal
-						title={`${i18n.t("ticketOptionsMenu.confirmationModal.titleFrom")} ${ticket.contact.name}?`}
+						title={`${i18n.t("ticketOptionsMenu.confirmationModal.titleFrom")} ${ticket?.contact?.name || ""}?`}
 						open={confirmationOpen}
 						onClose={setConfirmationOpen}
 						onConfirm={handleDeleteTicket}

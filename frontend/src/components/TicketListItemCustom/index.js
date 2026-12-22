@@ -1075,7 +1075,10 @@ const TicketListItemCustom = ({
                 className={classes.groupsButton}
                 size="small"
                 loading={loading}
-                onClick={() => handleAcceptTicket(ticket.id)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleAcceptTicket(ticket.id);
+                }}
               >
                 GRUPO
               </ButtonWithSpinner>
@@ -1095,7 +1098,10 @@ const TicketListItemCustom = ({
                   className={classes.acceptButton}
                   size="small"
                   loading={loading}
-                  onClick={() => handleAcceptTicket(ticket.id)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleAcceptTicket(ticket.id);
+                  }}
                 >
                   {i18n.t("ticketsList.buttons.accept")}
                 </ButtonWithSpinner>
@@ -1112,7 +1118,10 @@ const TicketListItemCustom = ({
                   className={classes.acceptButton}
                   size="small"
                   loading={loading}
-                  onClick={() => handleCloseTicket(ticket.id)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleCloseTicket(ticket.id);
+                  }}
                 >
                   {i18n.t("ticketsList.buttons.closed")}
                 </ButtonWithSpinner>
@@ -1136,7 +1145,10 @@ const TicketListItemCustom = ({
               <Button
                 variant="contained"
                 size="small"
-                onClick={() => handleAcceptTicket(ticket.id)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleAcceptTicket(ticket.id);
+                }}
                 className={classes.botonAceptarEstiloImagen}
                 fullWidth
               >

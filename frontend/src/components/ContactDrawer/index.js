@@ -405,7 +405,7 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 								title={
 									<>
 										<Typography onClick={() => setOpenForm(true)}>
-											{contact.name}
+											{contact?.name || ""}
 											<CreateIcon style={{fontSize: 16, marginLeft: 5}} />
 										</Typography>
 									</>
