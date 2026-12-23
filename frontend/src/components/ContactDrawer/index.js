@@ -163,6 +163,7 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 	const [tabLoading, setTabLoading] = useState(false);
 	const [previewMedia, setPreviewMedia] = useState(null);
 	const [noteToDelete, setNoteToDelete] = useState(null);
+	const [starredToRemove, setStarredToRemove] = useState(null);
 
 	useEffect(() => {
 		setOpenForm(false);
@@ -278,13 +279,16 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [open, contact?.id, ticket?.id, drawerTab, mediaFilter, socketManager]);
 
-	const handleUnstarFromDrawer = async (e, msgId) => {
-		e.stopPropagation();
+	const handleConfirmUnstar = async () => {
+		if (!starredToRemove) return;
+		const target = starredToRemove;
+		setStarredToRemove(null);
 		try {
-			await api.post("/messages/star", { messageIds: [msgId], isStarred: false });
-			setTabItems((prev) => prev.filter((item) => item.id !== msgId));
+			await api.post("/messages/star", { messageIds: [target.id], isStarred: false });
+			setTabItems((prev) => prev.filter((item) => item.id !== target.id));
+			toast.success("Mensaje quitado de destacados");
 		} catch (err) {
-			console.error("Error quitando destacado:", err);
+			toast.error("No se pudo quitar el mensaje destacado");
 		}
 	};
 
@@ -518,7 +522,7 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 												onClick={() =>
 													window.dispatchEvent(
 														new CustomEvent("scroll-to-message", {
-															detail: { messageId: msg.id },
+															detail: { messageId: msg.id, ticketId: msg.ticketId },
 														})
 													)
 												}
@@ -536,13 +540,17 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 														<Typography variant="caption" color="textSecondary">
 															{msg.createdAt ? format(parseISO(msg.createdAt), "dd/MM HH:mm") : ""}
 														</Typography>
+														<StarIcon style={{ fontSize: 15, color: "#f59e0b" }} />
 														<Tooltip title="Quitar destacado">
 															<IconButton
 																size="small"
 																style={{ padding: 2 }}
-																onClick={(e) => handleUnstarFromDrawer(e, msg.id)}
+																onClick={(e) => {
+																	e.stopPropagation();
+																	setStarredToRemove(msg);
+																}}
 															>
-																<StarIcon style={{ fontSize: 15, color: "#f59e0b" }} />
+																<DeleteOutlineIcon style={{ fontSize: 16, color: "#ef4444" }} />
 															</IconButton>
 														</Tooltip>
 													</div>
@@ -704,9 +712,22 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 											<Paper
 												key={entry.id}
 												variant="outlined"
+												onClick={() => {
+													if (entry.kind === "private") {
+														window.dispatchEvent(
+															new CustomEvent("scroll-to-message", {
+																detail: {
+																	messageId: entry.rawId || entry.id,
+																	ticketId: entry.ticketId,
+																},
+															})
+														);
+													}
+												}}
 												style={{
 													padding: 8,
 													borderRadius: 8,
+													cursor: entry.kind === "private" ? "pointer" : "default",
 													backgroundColor:
 														entry.kind === "private"
 															? "rgba(250, 204, 21, 0.14)"
@@ -725,7 +746,10 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 															<IconButton
 																size="small"
 																style={{ padding: 2 }}
-																onClick={() => setNoteToDelete(entry)}
+																onClick={(e) => {
+																	e.stopPropagation();
+																	setNoteToDelete(entry);
+																}}
 															>
 																<DeleteOutlineIcon style={{ fontSize: 16, color: "#ef4444" }} />
 															</IconButton>
@@ -755,6 +779,17 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 					</div>
 				)}
 			</Drawer>
+
+			{starredToRemove && (
+				<ConfirmationModal
+					title="¿Quitar mensaje destacado?"
+					open={Boolean(starredToRemove)}
+					onClose={() => setStarredToRemove(null)}
+					onConfirm={handleConfirmUnstar}
+				>
+					Esta acción quitará el destacado y dejará el mensaje normal en el chat. ¿Deseas continuar?
+				</ConfirmationModal>
+			)}
 
 			{noteToDelete && (
 				<ConfirmationModal

@@ -669,28 +669,79 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
     }
   };
 
+  const pendingScrollRef = useRef({ messageId: null, attempts: 0 });
+  const hasMoreRef = useRef(hasMore);
+  hasMoreRef.current = hasMore;
+  const loadingRef = useRef(loading);
+  loadingRef.current = loading;
+
+  const highlightAndScrollElement = (el) => {
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    const prevShadow = el.style.boxShadow;
+    const prevTransition = el.style.transition;
+    el.style.transition = "box-shadow 0.25s ease";
+    el.style.boxShadow = "0 0 0 3px #f59e0b";
+    setTimeout(() => {
+      el.style.boxShadow = prevShadow;
+      el.style.transition = prevTransition;
+    }, 1600);
+  };
+
+  useEffect(() => {
+    pendingScrollRef.current = { messageId: null, attempts: 0 };
+  }, [ticketId]);
+
   useEffect(() => {
     const onScrollToMessage = (e) => {
       const targetId = e?.detail?.messageId;
+      const targetTicketId = e?.detail?.ticketId;
       if (!targetId) return;
+
       const el = document.getElementById(`msg-${targetId}`);
       if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-        const prevShadow = el.style.boxShadow;
-        const prevTransition = el.style.transition;
-        el.style.transition = "box-shadow 0.25s ease";
-        el.style.boxShadow = "0 0 0 3px #f59e0b";
-        setTimeout(() => {
-          el.style.boxShadow = prevShadow;
-          el.style.transition = prevTransition;
-        }, 1600);
+        pendingScrollRef.current = { messageId: null, attempts: 0 };
+        highlightAndScrollElement(el);
+        return;
+      }
+
+      const activeTicketId = ticketRef.current?.id;
+      if (targetTicketId && activeTicketId && Number(targetTicketId) !== Number(activeTicketId)) {
+        toast.info("Este mensaje pertenece a otro ticket de este contacto.");
+        return;
+      }
+
+      if (hasMoreRef.current) {
+        pendingScrollRef.current = { messageId: targetId, attempts: 0 };
+        if (!loadingRef.current) {
+          setPageNumber((prev) => prev + 1);
+        }
       } else {
-        toast.info("Este mensaje pertenece a una conversación anterior o a páginas previas.");
+        toast.info("Este mensaje pertenece a una conversación anterior.");
       }
     };
     window.addEventListener("scroll-to-message", onScrollToMessage);
     return () => window.removeEventListener("scroll-to-message", onScrollToMessage);
-  }, []);
+  }, [ticketId]);
+
+  useEffect(() => {
+    const targetId = pendingScrollRef.current?.messageId;
+    if (!targetId || loading) return;
+
+    const el = document.getElementById(`msg-${targetId}`);
+    if (el) {
+      pendingScrollRef.current = { messageId: null, attempts: 0 };
+      highlightAndScrollElement(el);
+      return;
+    }
+
+    if (hasMore && pendingScrollRef.current.attempts < 15) {
+      pendingScrollRef.current.attempts += 1;
+      setPageNumber((prev) => prev + 1);
+    } else {
+      pendingScrollRef.current = { messageId: null, attempts: 0 };
+      toast.info("No se encontró el mensaje en este ticket.");
+    }
+  }, [messagesList, loading, hasMore]);
 
   const isInitialLoad = useRef(true);
 
