@@ -173,12 +173,19 @@ const SocketManager = {
 
       this.currentSocket.io.on("reconnect_attempt", () => {
         this.socketReady = false;
+        this.currentSocket.io.opts.query = this.currentSocket.io.opts.query || {};
         this.currentSocket.io.opts.query.r = 1;
-        token = JSON.parse(localStorage.getItem("token"));
-        if ( isExpired(token) ) {
+        try {
+          const raw = localStorage.getItem("token");
+          token = raw ? JSON.parse(raw) : null;
+        } catch (e) {
+          token = null;
+        }
+        if (!token || isExpired(token)) {
           window.location.reload();
         } else {
           this.currentSocket.io.opts.query.token = token;
+          this.currentSocket.query = { token };
         }
       });
       

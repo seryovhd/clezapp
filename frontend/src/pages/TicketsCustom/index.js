@@ -5,6 +5,7 @@ import { makeStyles, useTheme } from "@material-ui/core/styles";
 
 import TicketsManager from "../../components/TicketsManagerTabs/";
 import Ticket from "../../components/Ticket/";
+import TicketErrorBoundary from "../../components/TicketErrorBoundary";
 
 const DEFAULT_LEFT_WIDTH = 33.33;
 const MIN_LEFT_WIDTH = 20;
@@ -174,7 +175,9 @@ const TicketsCustom = () => {
 				</div>
 				<div className={classes.messagesWrapper}>
 					{ticketId ? (
-						<Ticket />
+						<TicketErrorBoundary resetKey={ticketId}>
+							<Ticket />
+						</TicketErrorBoundary>
 					) : (
 						<Paper square variant="outlined" className={classes.welcomeMsg}>
 							<div>

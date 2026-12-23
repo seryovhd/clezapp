@@ -835,6 +835,8 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
     const companyId = localStorage.getItem("companyId");
     const socket = socketManager.getSocket(companyId);
 
+    let lastMsgResyncAt = Date.now();
+
     const joinTargetRoom = () => {
       const target = ticketRef.current?.id || (!isNaN(Number(ticketId)) ? ticketId : null);
       if (target) {
@@ -842,8 +844,36 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
       }
     };
 
+    const syncLatestMessages = async () => {
+      lastMsgResyncAt = Date.now();
+      joinTargetRoom();
+      if (!ticketId) return;
+      try {
+        const { data } = await api.get("/messages/" + ticketId, {
+          params: { pageNumber: 1 },
+        });
+        if (Array.isArray(data?.messages) && data.messages.length > 0) {
+          dispatch({ type: "UPDATE_MESSAGES", payload: data.messages });
+          setTicketMessagesCache(
+            ticketId,
+            sortMessages(data.messages),
+            data.hasMore,
+            ticketRef.current?.id || ticketRef.current?.uuid
+          );
+        }
+      } catch (err) {
+        // Re-sincronización silenciosa
+      }
+    };
+
     const onReady = () => {
       joinTargetRoom();
+    };
+
+    const handleVisibilitySync = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastMsgResyncAt > 15000) {
+        syncLatestMessages();
+      }
     };
 
     joinTargetRoom();
@@ -920,10 +950,18 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
     };
 
     socket.on("ready", onReady);
+    socket.on("reconnect", syncLatestMessages);
     socket.on(`company-${companyId}-appMessage`, onAppMessage);
+    window.addEventListener("online", syncLatestMessages);
+    document.addEventListener("visibilitychange", handleVisibilitySync);
 
     return () => {
       if (liveReadTimer) clearTimeout(liveReadTimer);
+      socket.off("ready", onReady);
+      socket.off("reconnect", syncLatestMessages);
+      socket.off(`company-${companyId}-appMessage`, onAppMessage);
+      window.removeEventListener("online", syncLatestMessages);
+      document.removeEventListener("visibilitychange", handleVisibilitySync);
       socket.disconnect();
     };
   }, [ticketId, ticket?.id, socketManager]);

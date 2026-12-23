@@ -280,6 +280,8 @@ const TicketsListCustom = (props) => {
     const companyId = localStorage.getItem("companyId");
     const socket = socketManager.getSocket(companyId);
 
+    let lastResyncAt = Date.now();
+
     const joinCurrentStatus = () => {
       if (status) {
         socket.emit("joinTickets", status);
@@ -287,6 +289,7 @@ const TicketsListCustom = (props) => {
     };
 
     const resyncTickets = () => {
+      lastResyncAt = Date.now();
       joinCurrentStatus();
       if (socketReloadTimer.current) {
         clearTimeout(socketReloadTimer.current);
@@ -297,7 +300,7 @@ const TicketsListCustom = (props) => {
     };
 
     const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "visible" && Date.now() - lastResyncAt > 15000) {
         resyncTickets();
       }
     };
