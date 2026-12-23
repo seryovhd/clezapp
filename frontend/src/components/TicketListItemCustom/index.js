@@ -922,7 +922,7 @@ const TicketListItemCustom = ({
               >
                 {["composing", "recording"].includes(ticket?.presence) ? (
                   <span className={classes.presence}>{presenceMessage[ticket.presence]}</span>
-                ) : draft && draft.trim().length > 0 ? (
+                ) : !isSelected && draft && draft.trim().length > 0 ? (
                   <span style={{ display: "inline-flex", alignItems: "baseline", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%" }}>
                     <span style={{ color: "#25d366", fontWeight: 600, marginRight: 4, flexShrink: 0 }}>
                       Borrador:

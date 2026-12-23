@@ -393,7 +393,7 @@ const Ticket = ({ onBack, onHeaderExpandedChange } = {}) => {
       isMounted = false;
       abortController.abort();
     };
-  }, [ticketId, user, history, calculate24HourWindow]);
+  }, [ticketId, user?.id, history, calculate24HourWindow]);
 
   const ticketRef = useRef(ticket);
   ticketRef.current = ticket;
@@ -409,10 +409,7 @@ const Ticket = ({ onBack, onHeaderExpandedChange } = {}) => {
       }
     };
 
-    socket.on("ready", joinTargetRoom);
-    joinTargetRoom();
-
-    socket.on(`company-${companyId}-ticket`, (data) => {
+    const handleTicketEvent = (data) => {
       const currentTicket = ticketRef.current;
       const isTarget =
         data?.ticket &&
@@ -431,9 +428,9 @@ const Ticket = ({ onBack, onHeaderExpandedChange } = {}) => {
       if (data.action === "delete" && (data.ticketId === currentTicket?.id || String(data.ticketId) === String(currentTicket?.id))) {
         history.push("/tickets");
       }
-    });
+    };
 
-    socket.on(`company-${companyId}-contact`, (data) => {
+    const handleContactEvent = (data) => {
       if (data.action === "update") {
         setContact((prevState) => {
           if (prevState?.id === data.contact?.id) {
@@ -442,9 +439,9 @@ const Ticket = ({ onBack, onHeaderExpandedChange } = {}) => {
           return prevState;
         });
       }
-    });
+    };
 
-    socket.on(`company-${companyId}-appMessage`, (data) => {
+    const handleAppMessageEvent = (data) => {
       const currentTicket = ticketRef.current;
       const isTargetMsg =
         data?.message &&
@@ -457,9 +454,19 @@ const Ticket = ({ onBack, onHeaderExpandedChange } = {}) => {
           calculate24HourWindow(currentTicket?.id || data.message.ticketId);
         }
       }
-    });
+    };
+
+    socket.on("ready", joinTargetRoom);
+    joinTargetRoom();
+    socket.on(`company-${companyId}-ticket`, handleTicketEvent);
+    socket.on(`company-${companyId}-contact`, handleContactEvent);
+    socket.on(`company-${companyId}-appMessage`, handleAppMessageEvent);
 
     return () => {
+      socket.off("ready", joinTargetRoom);
+      socket.off(`company-${companyId}-ticket`, handleTicketEvent);
+      socket.off(`company-${companyId}-contact`, handleContactEvent);
+      socket.off(`company-${companyId}-appMessage`, handleAppMessageEvent);
       socket.disconnect();
     };
   }, [ticketId, ticket?.id, history, socketManager, calculate24HourWindow]);
@@ -648,15 +655,6 @@ const Ticket = ({ onBack, onHeaderExpandedChange } = {}) => {
         {(() => {
           const isBusiness = ticket?.whatsapp?.type === "whatsapp_business" || ticket?.whatsapp?.type === "facebook_messenger";
           const shouldShow = isBusiness && !loading;
-
-          console.log("🔍 [RENDER DEBUG] Evaluando alerta business:", {
-            ticket: ticket,
-            whatsapp: ticket?.whatsapp,
-            whatsappType: ticket?.whatsapp?.type,
-            isBusiness: isBusiness,
-            loading: loading,
-            shouldShow: shouldShow
-          });
 
           const getWarningMessage = () => {
             const channelName = ticket?.whatsapp?.type === "facebook_messenger" ? "Facebook Messenger" : "WhatsApp Business API";

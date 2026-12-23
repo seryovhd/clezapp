@@ -1062,11 +1062,6 @@ const QuickMessagesFloating = ({
 
 const MessageInputCustom = (props) => {
   const { ticketStatus, ticketId, ticketUuid, is24HoursExceeded = false, isTicketReady = true } = props;
-  
-  // Debug: Log cuando cambia is24HoursExceeded
-  React.useEffect(() => {
-    console.log("🔍 [MESSAGE INPUT] is24HoursExceeded cambió:", is24HoursExceeded);
-  }, [is24HoursExceeded]);
   const classes = useStyles();
   const [percentLoading, setPercentLoading] = useState(0);
   const [medias, setMedias] = useState([]);
@@ -1107,20 +1102,13 @@ const MessageInputCustom = (props) => {
   useEffect(() => {
     const fetchChannelType = async () => {
       if (!ticketId || ticketId === "undefined" || typeof ticketId !== "number") {
-        //console.log("BD TICKET.ID (INVALIDO):", ticketId);
         return;
       }
-      /*       else{
-              console.log("BD TICKET.ID:", ticketId); // Log para depuración
-            } */
 
       try {
         const { data } = await api.get(`/tickets/${ticketId}`);
-        //console.log("DATA TICKETS:", data);
-        //console.log("TIPO CANAL (whatsapp?.type):", data.whatsapp?.type);
         setChannelType(data.whatsapp?.type);
       } catch (err) {
-        //console.error("Error al obtener el tipo de canal:", err);
         toastError(err);
       }
     };
@@ -1302,7 +1290,6 @@ const MessageInputCustom = (props) => {
 
   const handleChangeMedias = (selectedMedias) => {
     setMedias(selectedMedias);
-    console.log("TEST ARCHIVO: ", selectedMedias);
   };
 
   const handleInputPaste = (e) => {
@@ -1317,7 +1304,6 @@ const MessageInputCustom = (props) => {
       return;
     }
     if (message.mediaPath) {
-      console.log("RESP.RAPIDA MESSAGE:: ", message);
       try {
         setLoading(true);
         const fileName = message.mediaPath.split("/").pop();
@@ -1605,11 +1591,7 @@ const MessageInputCustom = (props) => {
   };
 
   const disableOption = () => {
-    const disabled = !isTicketReady || loading || recording || ticketStatus !== "open" || is24HoursExceeded || !ticketId || ticketId === "undefined";
-    if (is24HoursExceeded) {
-      console.log("🔍 [MESSAGE INPUT] Opciones deshabilitadas por límite de 24 horas");
-    }
-    return disabled;
+    return !isTicketReady || loading || recording || ticketStatus !== "open" || is24HoursExceeded || !ticketId || ticketId === "undefined";
   };
   const [sendPrivate, setSendPrivate] = useState(false);
   const renderReplyingMessage = (message) => {

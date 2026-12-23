@@ -586,6 +586,8 @@ const reducer = (state, action) => {
   if (action.type === "RESET") {
     return [];
   }
+
+  return state;
 };
 
 const isMediaFilename = (body, mediaUrl) => {
@@ -853,7 +855,12 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
           params: { pageNumber: 1 },
         });
         if (Array.isArray(data?.messages) && data.messages.length > 0) {
-          dispatch({ type: "UPDATE_MESSAGES", payload: data.messages });
+          dispatch({
+            type: "LOAD_MESSAGES",
+            payload: data.messages,
+            isPageOne: false,
+            ticketId: ticketRef.current?.id || ticketRef.current?.uuid,
+          });
           setTicketMessagesCache(
             ticketId,
             sortMessages(data.messages),

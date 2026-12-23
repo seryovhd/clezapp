@@ -1,4 +1,4 @@
-import { Op, fn, where, col, Filterable, Includeable } from "sequelize";
+import { Op, fn, where, col, literal, Filterable, Includeable } from "sequelize";
 import { startOfDay, endOfDay, parseISO } from "date-fns";
 
 import Ticket from "../../models/Ticket";
@@ -424,7 +424,11 @@ const ListTicketsService = async ({
     distinct: true,
     limit,
     offset,
-    order: [["isPinned", "DESC"], ["pinnedAt", "DESC NULLS LAST"], ["updatedAt", "DESC"]],
+    order: [
+      ["isPinned", "DESC"],
+      ["pinnedAt", "DESC NULLS LAST"],
+      [literal('COALESCE("Ticket"."lastMessageAt", "Ticket"."updatedAt")'), "DESC"]
+    ],
     subQuery: false
   });
 

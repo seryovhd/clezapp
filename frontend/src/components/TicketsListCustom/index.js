@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useContext, useRef, useMemo } from "react";
 import { unstable_batchedUpdates } from "react-dom";
-import { useHistory } from "react-router-dom";
+import { useHistory, useParams } from "react-router-dom";
 import { makeStyles } from "@material-ui/core/styles";
 import List from "@material-ui/core/List";
 import Paper from "@material-ui/core/Paper";
@@ -17,6 +17,7 @@ import api from "../../services/api";
 import { i18n } from "../../translate/i18n";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { SocketContext } from "../../context/Socket/SocketContext";
+import { getTicketDraft, subscribeToDraftChanges } from "../../helpers/ticketDrafts";
 
 const useStyles = makeStyles((theme) => ({
   ticketsListWrapper: {
@@ -138,6 +139,8 @@ const TicketsListCustom = (props) => {
   const [selectedTicketIds, setSelectedTicketIds] = useState([]);
   const [bulkTransferOpen, setBulkTransferOpen] = useState(false);
   const [bulkLoading, setBulkLoading] = useState(false);
+  const { ticketId: activeTicketId } = useParams();
+  const [draftVersion, setDraftVersion] = useState(0);
   const { user } = useContext(AuthContext);
   const socketManager = useContext(SocketContext);
   const socketReloadTimer = useRef(null);
@@ -544,8 +547,23 @@ const TicketsListCustom = (props) => {
     };
   }, [status, socketManager]);
 
+  useEffect(() => {
+    const unsubscribe = subscribeToDraftChanges(() => {
+      setDraftVersion((v) => v + 1);
+    });
+    return () => unsubscribe();
+  }, []);
+
   // Filtrado memoizado de tickets (en "all" se incluyen también los grupos)
   const nonGroupTickets = useMemo(() => {
+    const isTicketOpenNow = (t) =>
+      Boolean(activeTicketId && (String(activeTicketId) === String(t.uuid) || String(activeTicketId) === String(t.id)));
+    const hasPendingDraft = (t) => {
+      if (isTicketOpenNow(t)) return false;
+      const d = getTicketDraft(t.id, t.uuid);
+      return Boolean(d && d.trim().length > 0);
+    };
+
     return ticketsList
       .filter(ticket => {
         if (status === "all") return true;
@@ -559,9 +577,15 @@ const TicketsListCustom = (props) => {
         if (aPinned && bPinned) {
           return new Date(b.pinnedAt || 0) - new Date(a.pinnedAt || 0);
         }
-        return 0;
+        const aDraft = hasPendingDraft(a) ? 1 : 0;
+        const bDraft = hasPendingDraft(b) ? 1 : 0;
+        if (aDraft !== bDraft) return bDraft - aDraft;
+
+        const aDate = new Date(a.lastMessageAt || a.updatedAt || a.createdAt || 0).getTime();
+        const bDate = new Date(b.lastMessageAt || b.updatedAt || b.createdAt || 0).getTime();
+        return bDate - aDate;
       });
-  }, [ticketsList]);
+  }, [ticketsList, status, activeTicketId, draftVersion]);
 
   const selectedSet = useMemo(() => new Set(selectedTicketIds), [selectedTicketIds]);
 
