@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 
 import { makeStyles } from "@material-ui/core/styles";
 import Typography from "@material-ui/core/Typography";
@@ -164,18 +164,44 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 	const [previewMedia, setPreviewMedia] = useState(null);
 	const [noteToDelete, setNoteToDelete] = useState(null);
 	const [starredToRemove, setStarredToRemove] = useState(null);
+	const historyRequestIdRef = useRef(0);
 
 	useEffect(() => {
+		historyRequestIdRef.current += 1;
 		setOpenForm(false);
 		setProfilePic(contact?.profilePicUrl);
 		setDrawerTab("profile");
 		setTabItems([]);
 		setTabPage(1);
 		setTabHasMore(false);
+		setTabLoading(false);
 	}, [open, contact?.id]);
+
+	const handleDrawerTabChange = (_, val) => {
+		historyRequestIdRef.current += 1;
+		setTabItems([]);
+		setTabPage(1);
+		setTabHasMore(false);
+		setTabLoading(val !== "profile");
+		setDrawerTab(val);
+	};
+
+	const handleMediaFilterChange = (nextFilter) => {
+		if (nextFilter === mediaFilter) return;
+		historyRequestIdRef.current += 1;
+		setTabItems([]);
+		setTabPage(1);
+		setTabHasMore(false);
+		setTabLoading(true);
+		setMediaFilter(nextFilter);
+	};
 
 	const fetchHistoryTab = async (tab, page = 1, mFilter = mediaFilter, append = false) => {
 		if (!contact?.id || tab === "profile") return;
+		const reqId = ++historyRequestIdRef.current;
+		if (!append) {
+			setTabItems([]);
+		}
 		setTabLoading(true);
 		try {
 			const { data } = await api.get(`/messages/contact/${contact.id}/history`, {
@@ -185,16 +211,20 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 					pageNumber: page,
 				},
 			});
+			if (reqId !== historyRequestIdRef.current) return;
 			const rows = Array.isArray(data?.items) ? data.items : [];
 			setTabItems((prev) => (append ? [...prev, ...rows] : rows));
 			setTabHasMore(Boolean(data?.hasMore));
 			setTabPage(page);
 		} catch (err) {
+			if (reqId !== historyRequestIdRef.current) return;
 			console.error("Error cargando historial de contacto:", err);
 			if (!append) setTabItems([]);
 			setTabHasMore(false);
 		} finally {
-			setTabLoading(false);
+			if (reqId === historyRequestIdRef.current) {
+				setTabLoading(false);
+			}
 		}
 	};
 
@@ -440,7 +470,7 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 						<Paper square variant="outlined" style={{ marginTop: 8 }}>
 							<Tabs
 								value={drawerTab}
-								onChange={(_, val) => setDrawerTab(val)}
+								onChange={handleDrawerTabChange}
 								indicatorColor="primary"
 								textColor="primary"
 								variant="scrollable"
@@ -506,8 +536,11 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 									Mensajes destacados
 								</Typography>
 								{tabLoading && tabItems.length === 0 ? (
-									<div style={{ display: "flex", justifyContent: "center", padding: 16 }}>
-										<CircularProgress size={22} />
+									<div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: 16 }}>
+										<CircularProgress size={20} />
+										<Typography variant="caption" color="textSecondary">
+											Cargando mensajes destacados...
+										</Typography>
 									</div>
 								) : tabItems.length === 0 ? (
 									<Typography variant="caption" color="textSecondary">
@@ -592,14 +625,17 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 											label={chip.label}
 											color={mediaFilter === chip.key ? "primary" : "default"}
 											variant={mediaFilter === chip.key ? "default" : "outlined"}
-											onClick={() => setMediaFilter(chip.key)}
+											onClick={() => handleMediaFilterChange(chip.key)}
 											style={{ fontSize: "0.7rem", height: 24 }}
 										/>
 									))}
 								</div>
 								{tabLoading && tabItems.length === 0 ? (
-									<div style={{ display: "flex", justifyContent: "center", padding: 16 }}>
-										<CircularProgress size={22} />
+									<div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: 16 }}>
+										<CircularProgress size={20} />
+										<Typography variant="caption" color="textSecondary">
+											Cargando multimedia...
+										</Typography>
 									</div>
 								) : tabItems.length === 0 ? (
 									<Typography variant="caption" color="textSecondary">
@@ -699,8 +735,11 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 									Historial de notas y mensajes privados
 								</Typography>
 								{tabLoading && tabItems.length === 0 ? (
-									<div style={{ display: "flex", justifyContent: "center", padding: 12 }}>
-										<CircularProgress size={20} />
+									<div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: 12 }}>
+										<CircularProgress size={18} />
+										<Typography variant="caption" color="textSecondary">
+											Cargando notas...
+										</Typography>
 									</div>
 								) : tabItems.length === 0 ? (
 									<Typography variant="caption" color="textSecondary">
