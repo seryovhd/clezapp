@@ -9,47 +9,48 @@ import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import { SocketContext } from "../../context/Socket/SocketContext";
 import moment from "moment";
-const useAuth = () => {
-  const history = useHistory();
-  const [isAuth, setIsAuth] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [user, setUser] = useState({});
+let isRefreshing = false;
+let failedQueue = [];
+let interceptorsRegistered = false;
+let onUnauthorizedHandler = null;
+
+const processQueue = (error, token = null) => {
+  failedQueue.forEach((prom) => {
+    if (error) {
+      prom.reject(error);
+    } else {
+      prom.resolve(token);
+    }
+  });
+  failedQueue = [];
+};
+
+const registerApiInterceptors = () => {
+  if (interceptorsRegistered) return;
+  interceptorsRegistered = true;
 
   api.interceptors.request.use(
     (config) => {
-      const token = localStorage.getItem("token");
-      if (token) {
-        config.headers["Authorization"] = `Bearer ${JSON.parse(token)}`;
-        setIsAuth(true);
+      const rawToken = localStorage.getItem("token");
+      if (rawToken) {
+        try {
+          config.headers["Authorization"] = `Bearer ${JSON.parse(rawToken)}`;
+        } catch (e) {
+          // ignore malformed token
+        }
       }
       return config;
     },
-    (error) => {
-      Promise.reject(error);
-    }
+    (error) => Promise.reject(error)
   );
 
-  let isRefreshing = false;
-  let failedQueue = [];
-
-  const processQueue = (error, token = null) => {
-    failedQueue.forEach((prom) => {
-      if (error) {
-        prom.reject(error);
-      } else {
-        prom.resolve(token);
-      }
-    });
-    failedQueue = [];
-  };
-
   api.interceptors.response.use(
-    (response) => {
-      return response;
-    },
+    (response) => response,
     async (error) => {
-      const originalRequest = error.config;
-      if (error?.response?.status === 403 && !originalRequest._retry) {
+      const originalRequest = error?.config;
+      const isRefreshCall = originalRequest?.url?.includes("/auth/refresh_token");
+
+      if (error?.response?.status === 403 && originalRequest && !originalRequest._retry && !isRefreshCall) {
         if (isRefreshing) {
           return new Promise((resolve, reject) => {
             failedQueue.push({ resolve, reject });
@@ -58,9 +59,7 @@ const useAuth = () => {
               originalRequest.headers["Authorization"] = `Bearer ${token}`;
               return api(originalRequest);
             })
-            .catch((err) => {
-              return Promise.reject(err);
-            });
+            .catch((err) => Promise.reject(err));
         }
 
         originalRequest._retry = true;
@@ -68,7 +67,7 @@ const useAuth = () => {
 
         try {
           const { data } = await api.post("/auth/refresh_token");
-          if (data) {
+          if (data?.token) {
             localStorage.setItem("token", JSON.stringify(data.token));
             api.defaults.headers.Authorization = `Bearer ${data.token}`;
             originalRequest.headers["Authorization"] = `Bearer ${data.token}`;
@@ -82,15 +81,28 @@ const useAuth = () => {
           isRefreshing = false;
         }
       }
+
       if (error?.response?.status === 401) {
         localStorage.removeItem("token");
         localStorage.removeItem("companyId");
         api.defaults.headers.Authorization = undefined;
-        setIsAuth(false);
+        if (typeof onUnauthorizedHandler === "function") {
+          onUnauthorizedHandler();
+        }
       }
       return Promise.reject(error);
     }
   );
+};
+
+const useAuth = () => {
+  const history = useHistory();
+  const [isAuth, setIsAuth] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState({});
+
+  onUnauthorizedHandler = () => setIsAuth(false);
+  registerApiInterceptors();
 
   const socketManager = useContext(SocketContext);
 
