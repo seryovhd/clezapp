@@ -23,7 +23,8 @@
  */
 import React, { useState, useEffect, useReducer, useRef, useContext } from "react";
 import { toast } from "react-toastify";
-import { isSameDay, parseISO, format } from "date-fns";
+import { isSameDay, isToday, isYesterday, differenceInCalendarDays, parseISO, format } from "date-fns";
+import es from "date-fns/locale/es";
 import clsx from "clsx";
 import { green } from "@material-ui/core/colors";
 import {
@@ -320,6 +321,21 @@ const useStyles = makeStyles((theme) => ({
     fontWeight: 500,
     alignSelf: "center",
     marginLeft: "0px",
+  },
+  floatingDatePill: {
+    position: "absolute",
+    top: 10,
+    left: "50%",
+    transform: "translateX(-50%)",
+    zIndex: 15,
+    pointerEvents: "none",
+    padding: "4px 12px",
+    backgroundColor: (theme.palette?.type || theme.mode) === 'dark' ? "rgba(24, 34, 41, 0.94)" : "rgba(255, 255, 255, 0.96)",
+    borderRadius: 8,
+    boxShadow: "0 2px 6px rgba(11, 20, 26, 0.22)",
+    color: (theme.palette?.type || theme.mode) === 'dark' ? "#e9edef" : "#54656f",
+    fontSize: "12px",
+    fontWeight: 500,
   },
   ackIcons: {
     fontSize: 18,
@@ -624,6 +640,9 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
   const [loading, setLoading] = useState(false);
   const messagesContainerRef = useRef(null);
   const lastMessageRef = useRef(null);
+  const [floatingDateLabel, setFloatingDateLabel] = useState("");
+  const [showFloatingDate, setShowFloatingDate] = useState(false);
+  const floatingDateTimerRef = useRef(null);
   const contactPresence = "available";
   const [selectedMessage, setSelectedMessage] = useState({});
   const [anchorEl, setAnchorEl] = useState(null);
@@ -977,10 +996,52 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
     setPageNumber((prevPageNumber) => prevPageNumber + 1);
   };
 
+  useEffect(() => {
+    setShowFloatingDate(false);
+    setFloatingDateLabel("");
+    return () => {
+      if (floatingDateTimerRef.current) {
+        clearTimeout(floatingDateTimerRef.current);
+      }
+    };
+  }, [ticketId]);
+
+  const updateFloatingDateOnScroll = (container) => {
+    if (!container) return;
+    const markers = container.querySelectorAll("[data-daily-label]");
+    if (!markers || markers.length === 0) return;
+
+    const threshold = container.scrollTop + 28;
+    let activeLabel = markers[0].getAttribute("data-daily-label") || "";
+    for (let i = 0; i < markers.length; i++) {
+      if (markers[i].offsetTop <= threshold) {
+        activeLabel = markers[i].getAttribute("data-daily-label") || activeLabel;
+      } else {
+        break;
+      }
+    }
+
+    if (activeLabel) {
+      setFloatingDateLabel(activeLabel);
+      setShowFloatingDate(true);
+      if (floatingDateTimerRef.current) {
+        clearTimeout(floatingDateTimerRef.current);
+      }
+      floatingDateTimerRef.current = setTimeout(() => {
+        setShowFloatingDate(false);
+      }, 5000);
+    }
+  };
+
   const handleScroll = (e) => {
+    const container = e.currentTarget;
+    if (!isInitialLoad.current) {
+      updateFloatingDateOnScroll(container);
+    }
+
     if (isInitialLoad.current) return;
     if (!hasMore || loading) return;
-    const { scrollTop } = e.currentTarget;
+    const { scrollTop } = container;
 
     if (scrollTop === 0 && messagesContainerRef.current) {
       messagesContainerRef.current.scrollTop = 1;
@@ -1088,31 +1149,52 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
     }
   };
 
+  const formatChatDateLabel = (dateValue) => {
+    if (!dateValue) return "";
+    try {
+      const date = typeof dateValue === "string" ? parseISO(dateValue) : new Date(dateValue);
+      if (Number.isNaN(date.getTime())) return "";
+      if (isToday(date)) return "Hoy";
+      if (isYesterday(date)) return "Ayer";
+      const diffDays = differenceInCalendarDays(new Date(), date);
+      if (diffDays >= 2 && diffDays <= 6) {
+        return format(date, "EEEE", { locale: es });
+      }
+      return format(date, "d/MM/yyyy");
+    } catch (err) {
+      return "";
+    }
+  };
+
   const renderDailyTimestamps = (message, index) => {
     if (index === 0) {
+      const label = formatChatDateLabel(messagesList[index].createdAt);
       return (
         <span
           className={classes.dailyTimestamp}
+          data-daily-label={label}
           key={`timestamp-${message.id}`}
         >
           <div className={classes.dailyTimestampText}>
-            {format(parseISO(messagesList[index].createdAt), "dd/MM/yyyy")}
+            {label}
           </div>
         </span>
       );
     }
-    if (index < messagesList.length - 1) {
+    if (index > 0 && index < messagesList.length) {
       let messageDay = parseISO(messagesList[index].createdAt);
       let previousMessageDay = parseISO(messagesList[index - 1].createdAt);
 
       if (!isSameDay(messageDay, previousMessageDay)) {
+        const label = formatChatDateLabel(messagesList[index].createdAt);
         return (
           <span
             className={classes.dailyTimestamp}
+            data-daily-label={label}
             key={`timestamp-${message.id}`}
           >
             <div className={classes.dailyTimestampText}>
-              {format(parseISO(messagesList[index].createdAt), "dd/MM/yyyy")}
+              {label}
             </div>
           </span>
         );
@@ -1678,6 +1760,11 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
           </div>
         </div>
       )}
+      <Fade in={showFloatingDate && Boolean(floatingDateLabel)} timeout={{ enter: 200, exit: 400 }}>
+        <div className={classes.floatingDatePill}>
+          {floatingDateLabel}
+        </div>
+      </Fade>
       <div
         ref={messagesContainerRef}
         id="messagesList"
