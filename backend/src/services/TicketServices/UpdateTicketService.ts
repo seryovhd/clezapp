@@ -7,6 +7,9 @@ import Ticket from "../../models/Ticket";
 import TicketNote from "../../models/TicketNote";
 import Setting from "../../models/Setting";
 import Queue from "../../models/Queue";
+import Tag from "../../models/Tag";
+import User from "../../models/User";
+import Contact from "../../models/Contact";
 import ShowTicketService from "./ShowTicketService";
 import ShowWhatsAppService from "../WhatsappService/ShowWhatsAppService";
 import SendWhatsAppMessage from "../WbotServices/SendWhatsAppMessage";
@@ -279,8 +282,11 @@ por favor, espera, ¡te atenderemos en breve!`;
 
     await ticket.reload({
       include: [
+        { model: Contact, as: "contact" },
+        { model: User, as: "user", attributes: ["id", "name"] },
         { model: Queue, as: "queue", attributes: ["id", "name", "color", "promptId"] },
-        { model: Whatsapp, as: "whatsapp", attributes: ["id", "name", "type", "status", "promptId"] }
+        { model: Whatsapp, as: "whatsapp", attributes: ["id", "name", "type", "status", "promptId"] },
+        { model: Tag, as: "tags", attributes: ["id", "name", "color"] }
       ]
     });
 
@@ -326,8 +332,11 @@ por favor, espera, ¡te atenderemos en breve!`;
         await ticket.update(pendingBotUpdate);
         await ticket.reload({
       include: [
+        { model: Contact, as: "contact" },
+        { model: User, as: "user", attributes: ["id", "name"] },
         { model: Queue, as: "queue", attributes: ["id", "name", "color", "promptId"] },
-        { model: Whatsapp, as: "whatsapp", attributes: ["id", "name", "type", "status", "promptId"] }
+        { model: Whatsapp, as: "whatsapp", attributes: ["id", "name", "type", "status", "promptId"] },
+        { model: Tag, as: "tags", attributes: ["id", "name", "color"] }
       ]
     });
       }

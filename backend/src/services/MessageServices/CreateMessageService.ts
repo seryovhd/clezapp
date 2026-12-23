@@ -1,6 +1,7 @@
 import { getIO } from "../../libs/socket";
 import Message from "../../models/Message";
 import Ticket from "../../models/Ticket";
+import Tag from "../../models/Tag";
 import Whatsapp from "../../models/Whatsapp";
 
 export interface MessageData {
@@ -49,6 +50,11 @@ const CreateMessageService = async ({
             model: Whatsapp,
             as: "whatsapp",
             attributes: ["name"]
+          },
+          {
+            model: Tag,
+            as: "tags",
+            attributes: ["id", "name", "color"]
           }
         ]
       },

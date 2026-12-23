@@ -1,4 +1,5 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useHistory } from "react-router-dom";
 import {
   Add as AddIcon,
   AddCircleOutline as AddCircleOutlineIcon,
@@ -417,6 +418,7 @@ const useStyles = makeStyles((theme) => ({
 const TicketsManagerTabs = () => {
   const classes = useStyles();
   const theme = useTheme();
+  const history = useHistory();
   const { user } = useContext(AuthContext);
 
   const [activeTab, setActiveTab] = useState("open"); // open | pending | closed | group | postponed | all
@@ -973,8 +975,9 @@ const TicketsManagerTabs = () => {
         modalOpen={newTicketModalOpen}
         onClose={(ticket) => {
           setNewTicketModalOpen(false);
-          if (ticket?.uuid) {
-            setActiveTab("open");
+          if (ticket?.uuid || ticket?.id) {
+            setActiveTab(ticket.status || "open");
+            history.push(`/tickets/${ticket.uuid || ticket.id}`);
           }
         }}
       />

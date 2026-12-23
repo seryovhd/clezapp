@@ -147,6 +147,8 @@ const NewTicketModal = ({ modalOpen, onClose, initialContact }) => {
       
       // Se o ticket foi criado com sucesso
       if (data && !data.error) {
+        setSearchParam("");
+        setSelectedContact(null);
         onClose(data);
         return;
       }
@@ -274,7 +276,7 @@ const NewTicketModal = ({ modalOpen, onClose, initialContact }) => {
 
   const navigateToExistingTicket = () => {
     if (existingTicket) {
-      history.push(`/tickets/${existingTicket.id}`);
+      history.push(`/tickets/${existingTicket.uuid || existingTicket.id}`);
       handleCloseExistingTicketModal();
       handleClose();
     }

@@ -149,7 +149,17 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   });
 
   const io = getIO();
-  io.to(ticket.status).emit(`company-${companyId}-ticket`, {
+  const emitter = io
+    .to(`company-${companyId}-${ticket.status}`)
+    .to(`company-${companyId}-notification`)
+    .to(`queue-${ticket.queueId}-${ticket.status}`)
+    .to(`queue-${ticket.queueId}-notification`);
+
+  if (ticket?.userId) {
+    emitter.to(`user-${ticket.userId}`);
+  }
+
+  emitter.emit(`company-${companyId}-ticket`, {
     action: "update",
     ticket
   });
