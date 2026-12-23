@@ -1280,7 +1280,7 @@ const MessageInputCustom = (props) => {
     async function fetchData() {
       const companyId = localStorage.getItem("companyId");
       const messages = await listQuickMessages({ companyId, userId: user.id });
-      setQuickMessages(messages);
+      setQuickMessages(Array.isArray(messages) ? messages : []);
     }
     fetchData();
   }, []);
@@ -1708,7 +1708,7 @@ const MessageInputCustom = (props) => {
 
       {/* CAROUSEL TRADICIONAL (En modo carousel siempre visible y filtrable con '/', en modo both visible solo si no se escribe '/') */}
       {(quickMessagesMode === "carousel" || (quickMessagesMode === "both" && !inputMessage.startsWith("/"))) &&
-        quickMessages.length > 0 && (
+        Array.isArray(quickMessages) && quickMessages.length > 0 && (
           <QuickMessages
             quickMessages={quickMessages}
             handleQuickMessageClick={handleQuickMessageClick}

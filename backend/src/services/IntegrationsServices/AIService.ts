@@ -764,22 +764,40 @@ export const runAIAgent = async ({
       (wbot as any).sendPresenceUpdate(presenceType, targetJid).catch(() => { });
     }
 
-    const response = await axios.post(
-      endpoint.url,
-      {
-        model: chosenModel,
-        messages: chatMessages,
-        max_tokens: aiConfig.maxTokens || 350,
-        temperature: aiConfig.temperature ?? 0.7
-      },
-      {
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${aiConfig.apiKey}`
+    const callProvider = () =>
+      axios.post(
+        endpoint.url,
+        {
+          model: chosenModel,
+          messages: chatMessages,
+          max_tokens: aiConfig.maxTokens || 350,
+          temperature: aiConfig.temperature ?? 0.7
         },
-        timeout: 30000
+        {
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${aiConfig.apiKey}`
+          },
+          timeout: 30000
+        }
+      );
+
+    let response;
+    try {
+      response = await callProvider();
+    } catch (firstErr: any) {
+      const status = firstErr?.response?.status;
+      const isTransient =
+        !status || status === 429 || status >= 500 || firstErr?.code === "ECONNABORTED";
+      if (!isTransient) {
+        throw firstErr;
       }
-    );
+      logger.warn(
+        `[AIService] Reintentando proveedor ${providerKey} (${chosenModel}) tras error temporal (${status || firstErr?.code || firstErr?.message})`
+      );
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      response = await callProvider();
+    }
 
     let aiReply: string = response.data?.choices?.[0]?.message?.content || "";
     if (!aiReply.trim()) return;
