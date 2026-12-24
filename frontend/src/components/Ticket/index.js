@@ -510,6 +510,7 @@ const Ticket = ({ onBack, onHeaderExpandedChange } = {}) => {
           ticketId={resolvedTicketId}
           ticketUuid={isCurrentTicket ? ticket?.uuid : undefined}
           ticketStatus={isCurrentTicket ? ticket?.status : undefined}
+          whatsappType={isCurrentTicket ? ticket?.whatsapp?.type : undefined}
           is24HoursExceeded={is24HoursExceeded}
           isTicketReady={isTicketReady}
         />

@@ -1061,7 +1061,7 @@ const QuickMessagesFloating = ({
 };
 
 const MessageInputCustom = (props) => {
-  const { ticketStatus, ticketId, ticketUuid, is24HoursExceeded = false, isTicketReady = true } = props;
+  const { ticketStatus, ticketId, ticketUuid, whatsappType, is24HoursExceeded = false, isTicketReady = true } = props;
   const classes = useStyles();
   const [percentLoading, setPercentLoading] = useState(0);
   const [medias, setMedias] = useState([]);
@@ -1098,22 +1098,47 @@ const MessageInputCustom = (props) => {
     inputRef.current.focus();
   }, [replyingMessage]);
   //HUB INICIO
-  const [channelType, setChannelType] = useState(null);
+  const [channelType, setChannelType] = useState(whatsappType || null);
   useEffect(() => {
+    if (whatsappType) {
+      setChannelType(whatsappType);
+      return;
+    }
     const fetchChannelType = async () => {
-      if (!ticketId || ticketId === "undefined" || typeof ticketId !== "number") {
+      if (!ticketId || ticketId === "undefined") {
         return;
       }
 
       try {
         const { data } = await api.get(`/tickets/${ticketId}`);
-        setChannelType(data.whatsapp?.type);
+        if (data?.whatsapp?.type) {
+          setChannelType(data.whatsapp.type);
+        }
       } catch (err) {
-        toastError(err);
+        // Silencioso; se reintentará al enviar si aún no cargó
       }
     };
     fetchChannelType();
-  }, [ticketId]);
+  }, [ticketId, whatsappType]);
+
+  const resolveChannelType = async () => {
+    if (channelType) return channelType;
+    if (whatsappType) {
+      setChannelType(whatsappType);
+      return whatsappType;
+    }
+    if (ticketId && ticketId !== "undefined") {
+      try {
+        const { data } = await api.get(`/tickets/${ticketId}`);
+        const resolved = data?.whatsapp?.type || "whatsapp";
+        setChannelType(resolved);
+        return resolved;
+      } catch (err) {
+        return "whatsapp";
+      }
+    }
+    return "whatsapp";
+  };
 
   // HUB FIN
   useEffect(() => {
@@ -1299,7 +1324,8 @@ const MessageInputCustom = (props) => {
   };
 
   const handleQuickMessageClick = async (message) => {
-    if (channelType === null) {
+    const activeChannelType = await resolveChannelType();
+    if (!activeChannelType) {
       toastError("⚠️ WHATSAPPS.TYPE no encontrado");
       return;
     }
@@ -1536,14 +1562,8 @@ const MessageInputCustom = (props) => {
     );
 
     try {
-      if (channelType === null) {
-        window.dispatchEvent(new CustomEvent("clezapp:optimistic-message-fail", { detail: { tempId } }));
-        toastError("⚠️ WHATSAPPS.TYPE no encontrado");
-        setInputMessage(currentText);
-        setReplyingMessage(currentReplying);
-        return;
-      }
-      if (["whatsapp_business", "baileys", "evolution", "whatsapp", "facebook_messenger"].includes(channelType)) {
+      const activeChannelType = await resolveChannelType();
+      if (["whatsapp_business", "baileys", "evolution", "whatsapp", "facebook_messenger"].includes(activeChannelType)) {
         await api.post(`/messages/${ticketId}`, message);
       } else {
         await api.post(`/hub-message/${ticketId}`, message);
