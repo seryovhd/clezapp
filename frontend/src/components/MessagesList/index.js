@@ -565,8 +565,16 @@ const reducer = (state, action) => {
   }
 
   if (action.type === "ADD_MESSAGE") {
-    const newMessage = action.payload;
+    let newMessage = action.payload;
     if (!newMessage) return state;
+    if (newMessage.isOptimistic && state.length > 0) {
+      const lastMsg = state[state.length - 1];
+      const lastTime = new Date(lastMsg?.createdAt || 0).getTime();
+      const optTime = new Date(newMessage.createdAt || 0).getTime();
+      if (Number.isFinite(lastTime) && (!Number.isFinite(optTime) || optTime <= lastTime)) {
+        newMessage = { ...newMessage, createdAt: new Date(lastTime + 1).toISOString() };
+      }
+    }
     let messageIndex = state.findIndex((m) => m.id === newMessage.id);
     if (messageIndex === -1 && newMessage.fromMe && !newMessage.isOptimistic) {
       messageIndex = state.findIndex(
@@ -1053,7 +1061,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
         (currentTicket?.uuid != null && String(detail.ticketUuid) === String(currentTicket.uuid));
       if (!matchesTicket) return;
       dispatch({ type: "ADD_MESSAGE", payload: detail.message });
-      scrollToBottom();
+      ensureScrollToBottom();
     };
 
     const onOptimisticFail = (ev) => {
