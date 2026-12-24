@@ -418,6 +418,22 @@ const ListTicketsService = async ({
   //console.log("=== CONSULTA FINAL A BD ===");
   //console.log("WhereCondition final con companyId:", whereCondition);
 
+  const prioritySetting = await Setting.findOne({
+    where: { companyId, key: "newAcceptedPriorityMinutes" }
+  });
+  const parsedPriorityMinutes = prioritySetting ? Number(prioritySetting.value) : 5;
+  const newAcceptedMinutes =
+    Number.isFinite(parsedPriorityMinutes) && parsedPriorityMinutes >= 0
+      ? Math.min(Math.floor(parsedPriorityMinutes), 1440)
+      : 5;
+
+  const sortDateLiteral =
+    newAcceptedMinutes > 0
+      ? literal(
+          `CASE WHEN "Ticket"."status" = 'open' AND "Ticket"."acceptedAt" IS NOT NULL AND "Ticket"."acceptedAt" >= NOW() - INTERVAL '${newAcceptedMinutes} minutes' THEN GREATEST(COALESCE("Ticket"."lastMessageAt", "Ticket"."updatedAt"), "Ticket"."acceptedAt") ELSE COALESCE("Ticket"."lastMessageAt", "Ticket"."updatedAt") END`
+        )
+      : literal('COALESCE("Ticket"."lastMessageAt", "Ticket"."updatedAt")');
+
   const { count, rows: tickets } = await Ticket.findAndCountAll({
     where: whereCondition,
     include: includeCondition,
@@ -427,7 +443,7 @@ const ListTicketsService = async ({
     order: [
       ["isPinned", "DESC"],
       ["pinnedAt", "DESC NULLS LAST"],
-      [literal('COALESCE("Ticket"."lastMessageAt", "Ticket"."updatedAt")'), "DESC"]
+      [sortDateLiteral, "DESC"]
     ],
     subQuery: false
   });

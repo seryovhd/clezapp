@@ -127,6 +127,8 @@ export default function Options(props) {
     // PARCHE 1.3.1 - RECORDAR AGENTE FIN
     const [showTicketWaitTime, setShowTicketWaitTime] = useState("disabled");
     const [loadingShowTicketWaitTime, setLoadingShowTicketWaitTime] = useState(false);
+    const [newAcceptedPriorityMinutes, setNewAcceptedPriorityMinutes] = useState("5");
+    const [loadingNewAcceptedPriorityMinutes, setLoadingNewAcceptedPriorityMinutes] = useState(false);
     const [quickMessagesMode, setQuickMessagesMode] = useState("both");
     const [loadingQuickMessagesMode, setLoadingQuickMessagesMode] = useState(false);
     const [hideConnectionTag, setHideConnectionTag] = useState("disabled");
@@ -250,6 +252,12 @@ export default function Options(props) {
             if (showTicketWaitTimeSetting) {
                 setShowTicketWaitTime(showTicketWaitTimeSetting.value);
                 localStorage.setItem("showTicketWaitTime", showTicketWaitTimeSetting.value);
+            }
+            const newAcceptedSetting = settings.find((s) => s.key === "newAcceptedPriorityMinutes");
+            if (newAcceptedSetting) {
+                const val = newAcceptedSetting.value ?? "5";
+                setNewAcceptedPriorityMinutes(String(val));
+                localStorage.setItem("newAcceptedPriorityMinutes", String(val));
             }
             const quickMessagesModeSetting = settings.find((s) => s.key === "quickMessagesMode");
             if (quickMessagesModeSetting) {
@@ -1029,214 +1037,231 @@ export default function Options(props) {
                 </Tabs>
             </Grid>
 
-            <Grid spacing={3} container>
-                    {/* ETIQUETA ÚLTIMA INTERACCIÓN EN TICKETS */}
+            {/* 1. APARIENCIA Y ETIQUETAS EN /tickets */}
+            <Paper variant="outlined" style={{ padding: 16, marginBottom: 16 }}>
+                <Typography variant="subtitle2" color="primary" style={{ fontWeight: 700, marginBottom: 12 }}>
+                    Apariencia y Etiquetas en Lista (/tickets)
+                </Typography>
+                <Grid spacing={2} container>
                     <Grid xs={12} sm={6} md={4} item>
-                        <FormControl className={classes.selectContainer}>
-                            <InputLabel id="showTicketWaitTime-label">
-                                Etiqueta última interacción en tickets
-                            </InputLabel>
-                            <Select
-                                labelId="showTicketWaitTime-label"
-                                value={showTicketWaitTime}
-                                onChange={async (e) => {
-                                    handleShowTicketWaitTime(e.target.value);
-                                }}
-                            >
-                                <MenuItem value="enabled">Visible</MenuItem>
-                                <MenuItem value="disabled">Ocultar</MenuItem>
-                            </Select>
-                            <FormHelperText>{loadingShowTicketWaitTime && "Actualizando..."}</FormHelperText>
-                        </FormControl>
+                        <TextField
+                            select
+                            label="Etiqueta última interacción en tickets"
+                            variant="outlined"
+                            margin="dense"
+                            fullWidth
+                            value={showTicketWaitTime}
+                            onChange={(e) => handleShowTicketWaitTime(e.target.value)}
+                            helperText={loadingShowTicketWaitTime ? "Actualizando..." : ""}
+                        >
+                            <MenuItem value="enabled">Visible</MenuItem>
+                            <MenuItem value="disabled">Ocultar</MenuItem>
+                        </TextField>
                     </Grid>
-                    {/* OCULTAR ETIQUETA TIPO DE CONEXIÓN */}
                     <Grid xs={12} sm={6} md={4} item>
-                        <FormControl className={classes.selectContainer}>
-                            <InputLabel id="hideConnectionTag-label">
-                                Etiqueta Tipo de Conexión
-                            </InputLabel>
-                            <Select
-                                labelId="hideConnectionTag-label"
-                                value={hideConnectionTag}
-                                onChange={async (e) => {
-                                    handleHideConnectionTag(e.target.value);
-                                }}
-                            >
-                                <MenuItem value="disabled">Visible</MenuItem>
-                                <MenuItem value="enabled">Ocultar</MenuItem>
-                            </Select>
-                            <FormHelperText>{loadingHideConnectionTag && "Actualizando..."}</FormHelperText>
-                        </FormControl>
+                        <TextField
+                            select
+                            label="Etiqueta Tipo de Conexión"
+                            variant="outlined"
+                            margin="dense"
+                            fullWidth
+                            value={hideConnectionTag}
+                            onChange={(e) => handleHideConnectionTag(e.target.value)}
+                            helperText={loadingHideConnectionTag ? "Actualizando..." : ""}
+                        >
+                            <MenuItem value="disabled">Visible</MenuItem>
+                            <MenuItem value="enabled">Ocultar</MenuItem>
+                        </TextField>
                     </Grid>
-                    {/* OCULTAR ETIQUETA NOMBRE DE AGENTE */}
                     <Grid xs={12} sm={6} md={4} item>
-                        <FormControl className={classes.selectContainer}>
-                            <InputLabel id="hideAgentTag-label">
-                                Etiqueta Nombre de Agente
-                            </InputLabel>
-                            <Select
-                                labelId="hideAgentTag-label"
-                                value={hideAgentTag}
-                                onChange={async (e) => {
-                                    handleHideAgentTag(e.target.value);
-                                }}
-                            >
-                                <MenuItem value="disabled">Visible</MenuItem>
-                                <MenuItem value="enabled">Ocultar</MenuItem>
-                            </Select>
-                            <FormHelperText>{loadingHideAgentTag && "Actualizando..."}</FormHelperText>
-                        </FormControl>
+                        <TextField
+                            select
+                            label="Etiqueta Nombre de Agente"
+                            variant="outlined"
+                            margin="dense"
+                            fullWidth
+                            value={hideAgentTag}
+                            onChange={(e) => handleHideAgentTag(e.target.value)}
+                            helperText={loadingHideAgentTag ? "Actualizando..." : ""}
+                        >
+                            <MenuItem value="disabled">Visible</MenuItem>
+                            <MenuItem value="enabled">Ocultar</MenuItem>
+                        </TextField>
                     </Grid>
-                    {/* OCULTAR ETIQUETAS / TAGS (TABLA TAGS) */}
                     <Grid xs={12} sm={6} md={4} item>
-                        <FormControl className={classes.selectContainer}>
-                            <InputLabel id="hideTicketTags-label">
-                                Etiquetas / Tags de Clasificación
-                            </InputLabel>
-                            <Select
-                                labelId="hideTicketTags-label"
-                                value={hideTicketTags}
-                                onChange={async (e) => {
-                                    handleHideTicketTags(e.target.value);
-                                }}
-                            >
-                                <MenuItem value="disabled">Visible</MenuItem>
-                                <MenuItem value="enabled">Ocultar</MenuItem>
-                            </Select>
-                            <FormHelperText>{loadingHideTicketTags && "Actualizando..."}</FormHelperText>
-                        </FormControl>
+                        <TextField
+                            select
+                            label="Etiquetas / Tags de Clasificación"
+                            variant="outlined"
+                            margin="dense"
+                            fullWidth
+                            value={hideTicketTags}
+                            onChange={(e) => handleHideTicketTags(e.target.value)}
+                            helperText={loadingHideTicketTags ? "Actualizando..." : ""}
+                        >
+                            <MenuItem value="disabled">Visible</MenuItem>
+                            <MenuItem value="enabled">Ocultar</MenuItem>
+                        </TextField>
                     </Grid>
-                    {/* BARRA HORIZONTAL DE FILTRO RÁPIDO DE ETIQUETAS EN TICKETS */}
                     <Grid xs={12} sm={6} md={4} item>
-                        <FormControl className={classes.selectContainer}>
-                            <InputLabel id="showQuickTagFilterBar-label">
-                                Barra Horizontal de Etiquetas (/tickets)
-                            </InputLabel>
-                            <Select
-                                labelId="showQuickTagFilterBar-label"
-                                value={showQuickTagFilterBar}
-                                onChange={async (e) => {
-                                    handleShowQuickTagFilterBar(e.target.value);
-                                }}
-                            >
-                                <MenuItem value="enabled">Visible</MenuItem>
-                                <MenuItem value="disabled">Oculto</MenuItem>
-                            </Select>
-                            <FormHelperText>{loadingShowQuickTagFilterBar && "Actualizando..."}</FormHelperText>
-                        </FormControl>
+                        <TextField
+                            select
+                            label="Barra Horizontal de Etiquetas (/tickets)"
+                            variant="outlined"
+                            margin="dense"
+                            fullWidth
+                            value={showQuickTagFilterBar}
+                            onChange={(e) => handleShowQuickTagFilterBar(e.target.value)}
+                            helperText={loadingShowQuickTagFilterBar ? "Actualizando..." : ""}
+                        >
+                            <MenuItem value="enabled">Visible</MenuItem>
+                            <MenuItem value="disabled">Oculto</MenuItem>
+                        </TextField>
                     </Grid>
-                    {/* FILA AUTOMÁTICA PARA CONTACTOS NO-BOT */}
                     <Grid xs={12} sm={6} md={4} item>
-                        <FormControl className={classes.selectContainer}>
-                            <InputLabel id="noBotQueueId-label" shrink>
-                                Fila automática para contactos NO-BOT (Chatbot deshabilitado)
-                            </InputLabel>
-                            <Select
-                                labelId="noBotQueueId-label"
-                                displayEmpty
-                                value={noBotQueueId}
-                                onChange={async (e) => {
-                                    handleNoBotQueueId(e.target.value);
-                                }}
-                            >
-                                <MenuItem value="">
-                                    <em>Ninguna (Sin fila automática)</em>
+                        <TextField
+                            select
+                            label="Selector de Etiquetas en Ticket"
+                            variant="outlined"
+                            margin="dense"
+                            fullWidth
+                            value={ticketTagsMode}
+                            onChange={(e) => handleTicketTagsMode(e.target.value)}
+                            helperText={loadingTicketTagsMode ? "Actualizando..." : ""}
+                        >
+                            <MenuItem value="classic">Versión actual (Barra inferior)</MenuItem>
+                            <MenuItem value="dropdown">Lista desplegable (Estilo WhatsApp)</MenuItem>
+                            <MenuItem value="both">Ambas a la vez</MenuItem>
+                        </TextField>
+                    </Grid>
+                </Grid>
+            </Paper>
+
+            {/* 2. FLUJO Y COMPORTAMIENTO DE CHATS */}
+            <Paper variant="outlined" style={{ padding: 16, marginBottom: 16 }}>
+                <Typography variant="subtitle2" color="primary" style={{ fontWeight: 700, marginBottom: 12 }}>
+                    Flujo y Comportamiento de Chats
+                </Typography>
+                <Grid spacing={2} container>
+                    <Grid xs={12} sm={6} md={4} item>
+                        <TextField
+                            label="Prioridad recién aceptados (min)"
+                            type="number"
+                            variant="outlined"
+                            margin="dense"
+                            fullWidth
+                            inputProps={{ min: 0, max: 1440 }}
+                            value={newAcceptedPriorityMinutes}
+                            onChange={(e) => setNewAcceptedPriorityMinutes(e.target.value)}
+                            onBlur={(e) => {
+                                const parsed = Number(e.target.value);
+                                const safeVal = Number.isFinite(parsed) && parsed >= 0 ? Math.min(Math.floor(parsed), 1440) : 5;
+                                localStorage.setItem("newAcceptedPriorityMinutes", String(safeVal));
+                                handlePushSetting(
+                                    "newAcceptedPriorityMinutes",
+                                    safeVal,
+                                    setNewAcceptedPriorityMinutes,
+                                    setLoadingNewAcceptedPriorityMinutes
+                                );
+                            }}
+                            helperText={
+                                loadingNewAcceptedPriorityMinutes
+                                    ? "Actualizando..."
+                                    : "Minutos arriba al aceptar (0 = desactivar, default: 5)"
+                            }
+                        />
+                    </Grid>
+                    <Grid xs={12} sm={6} md={4} item>
+                        <TextField
+                            select
+                            label="Fila automática para contactos NO-BOT"
+                            variant="outlined"
+                            margin="dense"
+                            fullWidth
+                            InputLabelProps={{ shrink: true }}
+                            SelectProps={{ displayEmpty: true }}
+                            value={noBotQueueId}
+                            onChange={(e) => handleNoBotQueueId(e.target.value)}
+                            helperText={loadingNoBotQueueId ? "Actualizando..." : "Chatbot deshabilitado"}
+                        >
+                            <MenuItem value="">
+                                <em>Ninguna (Sin fila automática)</em>
+                            </MenuItem>
+                            {availableQueues.map((q) => (
+                                <MenuItem key={q.id} value={String(q.id)}>
+                                    {q.name}
                                 </MenuItem>
-                                {availableQueues.map((q) => (
-                                    <MenuItem key={q.id} value={String(q.id)}>
-                                        {q.name}
-                                    </MenuItem>
-                                ))}
-                            </Select>
-                            <FormHelperText>{loadingNoBotQueueId && "Actualizando..."}</FormHelperText>
-                        </FormControl>
+                            ))}
+                        </TextField>
                     </Grid>
-                    {/* MODO DE RESPUESTAS RÁPIDAS (QUICK MESSAGES) */}
-                    <Grid xs={12} sm={6} md={6} item>
-                        <FormControl className={classes.selectContainer}>
-                            <InputLabel id="quickMessagesMode-label">
-                                Modo de Respuestas Rápidas (Chat)
-                            </InputLabel>
-                            <Select
-                                labelId="quickMessagesMode-label"
-                                value={quickMessagesMode}
-                                onChange={async (e) => {
-                                    handleQuickMessagesMode(e.target.value);
-                                }}
-                            >
-                                <MenuItem value={"both"}>Ambos (Flotante al escribir "/" y Carrusel de botones)</MenuItem>
-                                <MenuItem value={"floating"}>WhatsApp Web (Solo Flotante al escribir "/")</MenuItem>
-                                <MenuItem value={"carousel"}>Carrusel Tradicional (Solo botones superiores)</MenuItem>
-                            </Select>
-                            <FormHelperText>{loadingQuickMessagesMode && "Actualizando..."}</FormHelperText>
-                        </FormControl>
+                    <Grid xs={12} sm={6} md={4} item>
+                        <TextField
+                            select
+                            label="Modo de Respuestas Rápidas (Chat)"
+                            variant="outlined"
+                            margin="dense"
+                            fullWidth
+                            value={quickMessagesMode}
+                            onChange={(e) => handleQuickMessagesMode(e.target.value)}
+                            helperText={loadingQuickMessagesMode ? "Actualizando..." : ""}
+                        >
+                            <MenuItem value={"both"}>Ambos (Flotante al escribir "/" y Carrusel de botones)</MenuItem>
+                            <MenuItem value={"floating"}>WhatsApp Web (Solo Flotante al escribir "/")</MenuItem>
+                            <MenuItem value={"carousel"}>Carrusel Tradicional (Solo botones superiores)</MenuItem>
+                        </TextField>
                     </Grid>
-                    {/* MODO DE SELECTOR DE ETIQUETAS EN TICKET */}
+                </Grid>
+            </Paper>
+
+            {/* 3. NOTIFICACIONES PUSH Y RECORDATORIOS */}
+            <Paper variant="outlined" style={{ padding: 16, marginBottom: 16 }}>
+                <Typography variant="subtitle2" color="primary" style={{ fontWeight: 700, marginBottom: 12 }}>
+                    Notificaciones Push y Recordatorios
+                </Typography>
+                <Grid spacing={2} container>
                     <Grid xs={12} sm={6} md={6} item>
-                        <FormControl className={classes.selectContainer}>
-                            <InputLabel id="ticketTagsMode-label">
-                                Selector de Etiquetas en Ticket
-                            </InputLabel>
-                            <Select
-                                labelId="ticketTagsMode-label"
-                                value={ticketTagsMode}
-                                onChange={async (e) => {
-                                    handleTicketTagsMode(e.target.value);
-                                }}
-                            >
-                                <MenuItem value="classic">Versión actual (Barra inferior)</MenuItem>
-                                <MenuItem value="dropdown">Lista desplegable (Estilo WhatsApp)</MenuItem>
-                                <MenuItem value="both">Ambas a la vez</MenuItem>
-                            </Select>
-                            <FormHelperText>{loadingTicketTagsMode && "Actualizando..."}</FormHelperText>
-                        </FormControl>
-                    </Grid>
-                    {/* NOTIFICACIONES PUSH NO LEÍDOS */}
-                    <Grid xs={12} sm={6} md={6} item>
-                        <FormControl className={classes.selectContainer}>
-                            <InputLabel id="pushNotificationsEnabled-label">
-                                Notificaciones Push (Móvil / PC)
-                            </InputLabel>
-                            <Select
-                                labelId="pushNotificationsEnabled-label"
-                                value={pushNotificationsEnabled}
-                                onChange={(e) =>
-                                    handlePushSetting(
-                                        "pushNotificationsEnabled",
-                                        e.target.value,
-                                        setPushNotificationsEnabled,
-                                        setLoadingPushNotificationsEnabled
-                                    )
-                                }
-                            >
-                                <MenuItem value="enabled">Activado</MenuItem>
-                                <MenuItem value="disabled">Desactivado</MenuItem>
-                            </Select>
-                            <FormHelperText>{loadingPushNotificationsEnabled && "Actualizando..."}</FormHelperText>
-                        </FormControl>
+                        <TextField
+                            select
+                            label="Notificaciones Push (Móvil / PC)"
+                            variant="outlined"
+                            margin="dense"
+                            fullWidth
+                            value={pushNotificationsEnabled}
+                            onChange={(e) =>
+                                handlePushSetting(
+                                    "pushNotificationsEnabled",
+                                    e.target.value,
+                                    setPushNotificationsEnabled,
+                                    setLoadingPushNotificationsEnabled
+                                )
+                            }
+                            helperText={loadingPushNotificationsEnabled ? "Actualizando..." : ""}
+                        >
+                            <MenuItem value="enabled">Activado</MenuItem>
+                            <MenuItem value="disabled">Desactivado</MenuItem>
+                        </TextField>
                     </Grid>
                     <Grid xs={12} sm={6} md={6} item>
-                        <FormControl className={classes.selectContainer}>
-                            <InputLabel id="pushUnreadReminderEnabled-label">
-                                Recordatorios Push por no leídos
-                            </InputLabel>
-                            <Select
-                                labelId="pushUnreadReminderEnabled-label"
-                                value={pushUnreadReminderEnabled}
-                                onChange={(e) =>
-                                    handlePushSetting(
-                                        "pushUnreadReminderEnabled",
-                                        e.target.value,
-                                        setPushUnreadReminderEnabled,
-                                        setLoadingPushUnreadReminderEnabled
-                                    )
-                                }
-                            >
-                                <MenuItem value="enabled">Activado</MenuItem>
-                                <MenuItem value="disabled">Desactivado</MenuItem>
-                            </Select>
-                            <FormHelperText>{loadingPushUnreadReminderEnabled && "Actualizando..."}</FormHelperText>
-                        </FormControl>
+                        <TextField
+                            select
+                            label="Recordatorios Push por no leídos"
+                            variant="outlined"
+                            margin="dense"
+                            fullWidth
+                            value={pushUnreadReminderEnabled}
+                            onChange={(e) =>
+                                handlePushSetting(
+                                    "pushUnreadReminderEnabled",
+                                    e.target.value,
+                                    setPushUnreadReminderEnabled,
+                                    setLoadingPushUnreadReminderEnabled
+                                )
+                            }
+                            helperText={loadingPushUnreadReminderEnabled ? "Actualizando..." : ""}
+                        >
+                            <MenuItem value="enabled">Activado</MenuItem>
+                            <MenuItem value="disabled">Desactivado</MenuItem>
+                        </TextField>
                     </Grid>
                     <Grid xs={12} sm={4} md={4} item>
                         <TextField
@@ -1245,6 +1270,7 @@ export default function Options(props) {
                             variant="outlined"
                             margin="dense"
                             fullWidth
+                            disabled={pushUnreadReminderEnabled === "disabled"}
                             inputProps={{ min: 1 }}
                             value={pushUnreadReminderMinutes}
                             onChange={(e) => setPushUnreadReminderMinutes(e.target.value)}
@@ -1266,6 +1292,7 @@ export default function Options(props) {
                             variant="outlined"
                             margin="dense"
                             fullWidth
+                            disabled={pushUnreadReminderEnabled === "disabled"}
                             inputProps={{ min: 1 }}
                             value={pushUnreadReminderRepeatMinutes}
                             onChange={(e) => setPushUnreadReminderRepeatMinutes(e.target.value)}
@@ -1287,6 +1314,7 @@ export default function Options(props) {
                             variant="outlined"
                             margin="dense"
                             fullWidth
+                            disabled={pushUnreadReminderEnabled === "disabled"}
                             inputProps={{ min: 1, max: 10 }}
                             value={pushUnreadReminderMaxCount}
                             onChange={(e) => setPushUnreadReminderMaxCount(e.target.value)}
@@ -1301,7 +1329,8 @@ export default function Options(props) {
                             helperText={loadingPushUnreadReminderMaxCount ? "Actualizando..." : "Recomendado: 3"}
                         />
                     </Grid>
-            </Grid>
+                </Grid>
+            </Paper>
 
             <OnlyForSuperUser
                 user={currentUser}

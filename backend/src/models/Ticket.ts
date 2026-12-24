@@ -204,6 +204,9 @@ class Ticket extends Model<Ticket> {
 
   @Column
   lastMessageAt: Date | null;
+
+  @Column
+  acceptedAt: Date | null;
 }
 
 export default Ticket;

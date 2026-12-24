@@ -253,6 +253,11 @@ por favor, espera, ¡te atenderemos en breve!`;
         flowStopped: status === "closed" ? null : (flowStopped !== undefined ? flowStopped : ticket.flowStopped),
         flowWebhook: status === "closed" ? false : (flowWebhook !== undefined ? flowWebhook : ticket.flowWebhook),
         ...(shouldSwitchToHumanOnAccept ? { botActive: false } : {}),
+        ...(oldStatus === "pending" && status === "open" ? { acceptedAt: new Date() } : {}),
+        ...(status === "closed" || status === "pending" ? { acceptedAt: null } : {}),
+        ...(ticketData.markAsRead === false && status === "open"
+          ? { unreadMessages: Math.max(1, Number(ticket.unreadMessages || 0)) }
+          : {}),
         ...(hasQueueChanged && status !== "closed" ? { aiWelcomeSent: false } : {}),
         ...(status === "closed"
           ? {

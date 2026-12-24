@@ -111,6 +111,14 @@ const useStyles = makeStyles((theme) => ({
   },
 }));
 
+const getNewAcceptedPriorityMinutes = () => {
+  const rawMin = localStorage.getItem("newAcceptedPriorityMinutes");
+  const parsedMin = rawMin !== null ? Number(rawMin) : 5;
+  return Number.isFinite(parsedMin) && parsedMin >= 0
+    ? Math.min(Math.floor(parsedMin), 1440)
+    : 5;
+};
+
 const TicketsListCustom = (props) => {
   const {
     status,
@@ -141,6 +149,7 @@ const TicketsListCustom = (props) => {
   const [bulkLoading, setBulkLoading] = useState(false);
   const { ticketId: activeTicketId } = useParams();
   const [draftVersion, setDraftVersion] = useState(0);
+  const [priorityTick, setPriorityTick] = useState(0);
   const { user } = useContext(AuthContext);
   const socketManager = useContext(SocketContext);
   const socketReloadTimer = useRef(null);
@@ -554,6 +563,23 @@ const TicketsListCustom = (props) => {
     return () => unsubscribe();
   }, []);
 
+  useEffect(() => {
+    const minutes = getNewAcceptedPriorityMinutes();
+    if (minutes <= 0) return undefined;
+
+    const windowMs = minutes * 60 * 1000;
+    const nowMs = Date.now();
+    const hasActiveAccepted = ticketsList.some(
+      (t) => t.status === "open" && t.acceptedAt && nowMs - new Date(t.acceptedAt).getTime() < windowMs
+    );
+    if (!hasActiveAccepted) return undefined;
+
+    const timer = setInterval(() => {
+      setPriorityTick((v) => v + 1);
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [ticketsList, priorityTick]);
+
   // Filtrado memoizado de tickets (en "all" se incluyen también los grupos)
   const nonGroupTickets = useMemo(() => {
     const isTicketOpenNow = (t) =>
@@ -562,6 +588,21 @@ const TicketsListCustom = (props) => {
       if (isTicketOpenNow(t)) return false;
       const d = getTicketDraft(t.id, t.uuid);
       return Boolean(d && d.trim().length > 0);
+    };
+
+    const newAcceptedMinutes = getNewAcceptedPriorityMinutes();
+    const newAcceptedWindowMs = newAcceptedMinutes * 60 * 1000;
+    const nowMs = Date.now();
+
+    const getEffectiveSortTime = (t) => {
+      const baseTime = new Date(t.lastMessageAt || t.updatedAt || t.createdAt || 0).getTime();
+      if (newAcceptedWindowMs > 0 && t.status === "open" && t.acceptedAt) {
+        const acceptedMs = new Date(t.acceptedAt).getTime();
+        if (Number.isFinite(acceptedMs) && nowMs - acceptedMs < newAcceptedWindowMs) {
+          return Math.max(baseTime, acceptedMs);
+        }
+      }
+      return baseTime;
     };
 
     return ticketsList
@@ -581,11 +622,9 @@ const TicketsListCustom = (props) => {
         const bDraft = hasPendingDraft(b) ? 1 : 0;
         if (aDraft !== bDraft) return bDraft - aDraft;
 
-        const aDate = new Date(a.lastMessageAt || a.updatedAt || a.createdAt || 0).getTime();
-        const bDate = new Date(b.lastMessageAt || b.updatedAt || b.createdAt || 0).getTime();
-        return bDate - aDate;
+        return getEffectiveSortTime(b) - getEffectiveSortTime(a);
       });
-  }, [ticketsList, status, activeTicketId, draftVersion]);
+  }, [ticketsList, status, activeTicketId, draftVersion, priorityTick]);
 
   const selectedSet = useMemo(() => new Set(selectedTicketIds), [selectedTicketIds]);
 
