@@ -567,7 +567,12 @@ const reducer = (state, action) => {
   if (action.type === "ADD_MESSAGE") {
     const newMessage = action.payload;
     if (!newMessage) return state;
-    const messageIndex = state.findIndex((m) => m.id === newMessage.id);
+    let messageIndex = state.findIndex((m) => m.id === newMessage.id);
+    if (messageIndex === -1 && newMessage.fromMe && !newMessage.isOptimistic) {
+      messageIndex = state.findIndex(
+        (m) => m.isOptimistic && String(m.body || "").trim() === String(newMessage.body || "").trim()
+      );
+    }
 
     let updated;
     if (messageIndex !== -1) {
@@ -578,6 +583,11 @@ const reducer = (state, action) => {
     }
 
     return sortMessages(updated);
+  }
+
+  if (action.type === "REMOVE_OPTIMISTIC_MESSAGE") {
+    const tempId = action.payload;
+    return state.filter((m) => m.id !== tempId);
   }
 
   if (action.type === "UPDATE_MESSAGE") {
@@ -1032,8 +1042,34 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
     window.addEventListener("online", syncLatestMessages);
     document.addEventListener("visibilitychange", handleVisibilitySync);
 
+    const onOptimisticMessage = (ev) => {
+      const detail = ev?.detail;
+      if (!detail?.message) return;
+      const currentTicket = ticketRef.current;
+      const activeId = currentTicketId.current;
+      const matchesTicket =
+        (activeId != null && (String(detail.ticketId) === String(activeId) || String(detail.ticketUuid) === String(activeId))) ||
+        (currentTicket?.id != null && String(detail.ticketId) === String(currentTicket.id)) ||
+        (currentTicket?.uuid != null && String(detail.ticketUuid) === String(currentTicket.uuid));
+      if (!matchesTicket) return;
+      dispatch({ type: "ADD_MESSAGE", payload: detail.message });
+      scrollToBottom();
+    };
+
+    const onOptimisticFail = (ev) => {
+      const tempId = ev?.detail?.tempId;
+      if (tempId) {
+        dispatch({ type: "REMOVE_OPTIMISTIC_MESSAGE", payload: tempId });
+      }
+    };
+
+    window.addEventListener("clezapp:optimistic-message", onOptimisticMessage);
+    window.addEventListener("clezapp:optimistic-message-fail", onOptimisticFail);
+
     return () => {
       if (liveReadTimer) clearTimeout(liveReadTimer);
+      window.removeEventListener("clezapp:optimistic-message", onOptimisticMessage);
+      window.removeEventListener("clezapp:optimistic-message-fail", onOptimisticFail);
       socket.off("ready", onReady);
       socket.off("reconnect", syncLatestMessages);
       socket.off(`company-${companyId}-appMessage`, onAppMessage);

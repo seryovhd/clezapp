@@ -1500,6 +1500,7 @@ const MessageInputCustom = (props) => {
     }, 10);
 
     //HUB INICIO
+    const tempId = `optimistic_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const message = {
       read: 1,
       fromMe: true,
@@ -1512,8 +1513,31 @@ const MessageInputCustom = (props) => {
       isPrivate: currentPrivate
     };
 
+    window.dispatchEvent(
+      new CustomEvent("clezapp:optimistic-message", {
+        detail: {
+          ticketId,
+          ticketUuid,
+          message: {
+            id: tempId,
+            ticketId: Number(ticketId) || ticketId,
+            body: message.body,
+            fromMe: true,
+            ack: 0,
+            read: true,
+            mediaType: "chat",
+            isPrivate: Boolean(currentPrivate),
+            quotedMsg: currentReplying || null,
+            createdAt: new Date().toISOString(),
+            isOptimistic: true
+          }
+        }
+      })
+    );
+
     try {
       if (channelType === null) {
+        window.dispatchEvent(new CustomEvent("clezapp:optimistic-message-fail", { detail: { tempId } }));
         toastError("⚠️ WHATSAPPS.TYPE no encontrado");
         setInputMessage(currentText);
         setReplyingMessage(currentReplying);
@@ -1529,6 +1553,7 @@ const MessageInputCustom = (props) => {
       }
       pendingAutoCloseRef.current = null;
     } catch (err) {
+      window.dispatchEvent(new CustomEvent("clezapp:optimistic-message-fail", { detail: { tempId } }));
       // Si la petición falla, restaurar el texto para que el operador no lo pierda
       setInputMessage(currentText);
       setTicketDraft(ticketId, currentText, ticketUuid);

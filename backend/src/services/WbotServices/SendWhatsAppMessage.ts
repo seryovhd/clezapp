@@ -208,35 +208,33 @@ const SendWhatsAppMessage = async ({
     }
 
     const formattedText = formatBody(body, ticket.contact);
+    const messagePayload = {
+      text: formattedText,
+      contextInfo: {
+        forwardingScore: isForwarded ? 2 : 0,
+        isForwarded: isForwarded ? true : false
+      }
+    };
+
+    const sendWithTimeout = (sendOpts?: any): Promise<WAMessage> =>
+      Promise.race([
+        wbot.sendMessage(number, messagePayload, sendOpts),
+        new Promise<WAMessage>((_, reject) =>
+          setTimeout(() => reject(new Error("ERR_SEND_WHATSAPP_TIMEOUT")), 15000)
+        )
+      ]);
 
     let sentMessage: WAMessage;
     try {
-      sentMessage = await wbot.sendMessage(
-        number,
-        {
-          text: formattedText,
-          contextInfo: {
-            forwardingScore: isForwarded ? 2 : 0,
-            isForwarded: isForwarded ? true : false
-          }
-        },
-        options
-      );
+      sentMessage = await sendWithTimeout(options);
     } catch (sendErr: any) {
       if (options) {
         logger.warn(`[Baileys] Error enviando mensaje con cita al ticket ${ticket.id} (${sendErr?.message}), reintentando sin cita para asegurar entrega...`);
-        sentMessage = await wbot.sendMessage(
-          number,
-          {
-            text: formattedText,
-            contextInfo: {
-              forwardingScore: isForwarded ? 2 : 0,
-              isForwarded: isForwarded ? true : false
-            }
-          }
-        );
+        sentMessage = await sendWithTimeout(undefined);
       } else {
-        throw sendErr;
+        logger.warn(`[Baileys] Error enviando mensaje al ticket ${ticket.id} (${sendErr?.message}), reintentando en 800ms...`);
+        await new Promise((r) => setTimeout(r, 800));
+        sentMessage = await sendWithTimeout(undefined);
       }
     }
 
