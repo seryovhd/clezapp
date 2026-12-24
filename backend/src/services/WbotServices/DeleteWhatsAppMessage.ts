@@ -21,6 +21,19 @@ const DeleteWhatsAppMessage = async (messageId: string): Promise<Message> => {
     throw new AppError("No message found with this ID.", 404);
   }
 
+  // Si es un mensaje del cliente (!fromMe), solo se elimina localmente en Clezapp para ocultarlo de la vista
+  if (!message.fromMe) {
+    const snapshot = {
+      id: message.id,
+      ticketId: message.ticketId,
+      fromMe: message.fromMe,
+      removedForUser: true
+    } as any;
+    await Message.update({ quotedMsgId: null }, { where: { quotedMsgId: message.id } });
+    await message.destroy();
+    return snapshot;
+  }
+
   // Si es un mensaje interno/privado, solo se marca como eliminado en BD
   if (message.isPrivate) {
     await message.update({ isDeleted: true });

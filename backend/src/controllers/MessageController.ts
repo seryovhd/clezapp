@@ -267,7 +267,7 @@ export const remove = async (req: Request, res: Response): Promise<Response> => 
   io.to(String(message.ticketId))
     .to(`company-${companyId}-mainchannel`)
     .emit(`company-${companyId}-appMessage`, {
-      action: "update",
+      action: (message as any)?.removedForUser ? "delete" : "update",
       message,
       ticket: fullTicket
     });

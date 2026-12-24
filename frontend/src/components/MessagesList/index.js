@@ -593,9 +593,9 @@ const reducer = (state, action) => {
     return sortMessages(updated);
   }
 
-  if (action.type === "REMOVE_OPTIMISTIC_MESSAGE") {
-    const tempId = action.payload;
-    return state.filter((m) => m.id !== tempId);
+  if (action.type === "REMOVE_OPTIMISTIC_MESSAGE" || action.type === "REMOVE_MESSAGE") {
+    const targetId = action.payload;
+    return state.filter((m) => m.id !== targetId);
   }
 
   if (action.type === "UPDATE_MESSAGE") {
@@ -664,7 +664,8 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
   const contactPresence = "available";
   const [selectedMessage, setSelectedMessage] = useState({});
   const [anchorEl, setAnchorEl] = useState(null);
-  const messageOptionsMenuOpen = Boolean(anchorEl);
+  const [contextMenuPosition, setContextMenuPosition] = useState(null);
+  const messageOptionsMenuOpen = Boolean(anchorEl) || Boolean(contextMenuPosition);
   const currentTicketId = useRef(ticketId);
   const socketManager = useContext(SocketContext);
   const { setReplyingMessage } = useContext(ReplyMessageContext);
@@ -1042,6 +1043,21 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
           );
         }
       }
+
+      if (data.action === "delete" && isTargetTicket) {
+        dispatch({ type: "REMOVE_MESSAGE", payload: data.message.id });
+        const cacheKey = currentTicket?.id ? String(currentTicket.id) : String(currentTicketId.current);
+        const cached = recentMessagesCache.get(cacheKey) || (currentTicket?.uuid && recentMessagesCache.get(String(currentTicket.uuid)));
+        if (cached) {
+          const updatedCached = cached.messages.filter((m) => m.id !== data.message.id);
+          setTicketMessagesCache(
+            cacheKey,
+            updatedCached,
+            cached.hasMore,
+            currentTicket?.uuid
+          );
+        }
+      }
     };
 
     socket.on("ready", onReady);
@@ -1149,16 +1165,28 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
 
   const hanldeReplyMessage = (e, message) => {
     setAnchorEl(null);
+    setContextMenuPosition(null);
     setReplyingMessage(message);
   };
 
   const handleOpenMessageOptionsMenu = (e, message) => {
+    setContextMenuPosition(null);
     setAnchorEl(e.currentTarget);
     setSelectedMessage(message);
   };
 
-  const handleCloseMessageOptionsMenu = (e) => {
+  const handleContextMessageMenu = (e, message) => {
+    if (message?.isDeleted || showSelectMessageCheckbox) return;
+    e.preventDefault();
+    e.stopPropagation();
     setAnchorEl(null);
+    setContextMenuPosition({ left: e.clientX, top: e.clientY });
+    setSelectedMessage(message);
+  };
+
+  const handleCloseMessageOptionsMenu = () => {
+    setAnchorEl(null);
+    setContextMenuPosition(null);
   };
 
   const checkMessageMedia = (message) => {
@@ -1418,7 +1446,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
               {renderDailyTimestamps(message, index)}
               {renderNumberTicket(message, index)}
               {renderMessageDivider(message, index)}
-              <div className={classes.messageCenter}>
+              <div className={classes.messageCenter} onContextMenu={(e) => handleContextMessageMenu(e, message)}>
                 <IconButton
                   variant="contained"
                   size="small"
@@ -1504,6 +1532,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
                   style={isStickerMessage(message) ? { backgroundColor: "transparent", boxShadow: "none", padding: 0 } : undefined}
                   title={message.queueId && message.queue?.name}
                   onDoubleClick={(e) => hanldeReplyMessage(e, message)}
+                  onContextMenu={(e) => handleContextMessageMenu(e, message)}
                 >
                   {showSelectMessageCheckbox && (
                     <SelectMessageCheckbox
@@ -1644,6 +1673,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
                 className={message.isPrivate ? classes.messageRightPrivate : classes.messageRight}
                 style={isStickerMessage(message) ? { backgroundColor: "transparent", boxShadow: "none", padding: 0 } : undefined}
                 onDoubleClick={(e) => hanldeReplyMessage(e, message)}
+                onContextMenu={(e) => handleContextMessageMenu(e, message)}
               >
                 {message.isPrivate && <div className={classes.messagePrivateIndicator} />}
 
@@ -1801,6 +1831,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
       <MessageOptionsMenu
         message={selectedMessage}
         anchorEl={anchorEl}
+        contextMenuPosition={contextMenuPosition}
         menuOpen={messageOptionsMenuOpen}
         handleClose={handleCloseMessageOptionsMenu}
       />

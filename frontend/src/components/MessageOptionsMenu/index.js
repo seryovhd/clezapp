@@ -2,11 +2,19 @@ import React, { useState, useContext } from "react";
 import PropTypes from "prop-types";
 
 import AddCircleOutlineIcon from '@material-ui/icons/Add';
+import ReplyIcon from "@material-ui/icons/Reply";
+import FileCopyOutlinedIcon from "@material-ui/icons/FileCopyOutlined";
+import InsertEmoticonIcon from "@material-ui/icons/InsertEmoticon";
+import StarBorderIcon from "@material-ui/icons/StarBorder";
+import StarIcon from "@material-ui/icons/Star";
+import EditOutlinedIcon from "@material-ui/icons/EditOutlined";
+import CheckBoxOutlinedIcon from "@material-ui/icons/CheckBoxOutlined";
+import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 
 import { i18n } from "../../translate/i18n";
 import api from "../../services/api";
 import ConfirmationModal from "../ConfirmationModal";
-import { Menu, MenuItem, MenuList, Grid, Popover, IconButton, makeStyles } from "@material-ui/core";
+import { Menu, MenuItem, Divider, ListItemIcon, ListItemText, Grid, Popover, IconButton, makeStyles } from "@material-ui/core";
 import { ReplyMessageContext } from "../../context/ReplyingMessage/ReplyingMessageContext";
 import EditMessageModal from "../EditMessageModal";
 import { ForwardMessageContext } from "../../context/ForwarMessage/ForwardMessageContext";
@@ -47,15 +55,20 @@ const useStyles = makeStyles((theme) => ({
 	  maxHeight: '300px',
 	  overflow: 'hidden',
 	},
+	menuItemIcon: {
+	  minWidth: 32,
+	  color: "inherit",
+	},
   }));
 
-const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl }) => {
+const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl, contextMenuPosition }) => {
 	const classes = useStyles();
 	const { setReplyingMessage } = useContext(ReplyMessageContext);
 	const [confirmationOpen, setConfirmationOpen] = useState(false);
 	const [confirmationEditOpen, setEditMessageOpenModal] = useState(false);
 	const [messageEdit, setMessageEdit] = useState(false);
 	const [reactionAnchorEl, setReactionAnchorEl] = useState(null);
+	const [reactionPosition, setReactionPosition] = useState(null);
 	const [moreAnchorEl, setMoreAnchorEl] = useState(null);
 	const {
 		showSelectMessageCheckbox,
@@ -75,12 +88,22 @@ const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl }) => {
 	};
 
 	const openReactionsMenu = (event) => {
-		setReactionAnchorEl(event.currentTarget);
+		if (anchorEl) {
+			setReactionPosition(null);
+			setReactionAnchorEl(anchorEl);
+		} else if (contextMenuPosition) {
+			setReactionAnchorEl(null);
+			setReactionPosition(contextMenuPosition);
+		} else {
+			setReactionPosition(null);
+			setReactionAnchorEl(event.currentTarget);
+		}
 		handleClose();
 	};
 	
 	const closeReactionsMenu = () => {
 		setReactionAnchorEl(null);
+		setReactionPosition(null);
 		handleClose();
 	};
 
@@ -159,6 +182,33 @@ const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl }) => {
 		}
 	};
 
+	const handleCopyMessage = async () => {
+		const textToCopy = message?.body ? String(message.body) : "";
+		if (!textToCopy.trim()) {
+			toast.info("Este mensaje no tiene texto para copiar");
+			handleClose();
+			return;
+		}
+		try {
+			if (navigator.clipboard && navigator.clipboard.writeText) {
+				await navigator.clipboard.writeText(textToCopy);
+			} else {
+				const textarea = document.createElement("textarea");
+				textarea.value = textToCopy;
+				textarea.style.position = "fixed";
+				textarea.style.opacity = "0";
+				document.body.appendChild(textarea);
+				textarea.select();
+				document.execCommand("copy");
+				document.body.removeChild(textarea);
+			}
+			toast.success("Mensaje copiado");
+		} catch (err) {
+			toastError("No se pudo copiar el mensaje");
+		}
+		handleClose();
+	};
+
 	return (
 		<>
 			<ForwardModal
@@ -175,7 +225,9 @@ const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl }) => {
 				onClose={setConfirmationOpen}
 				onConfirm={handleDeleteMessage}
 			>
-				{i18n.t("messageOptionsMenu.confirmationModal.message")}
+				{message?.fromMe
+					? i18n.t("messageOptionsMenu.confirmationModal.message")
+					: "¿Deseas eliminar este mensaje del cliente para ocultarlo de tu vista en Clezapp?"}
 			</ConfirmationModal>
 			<EditMessageModal
 				title={i18n.t("messageOptionsMenu.editMessageModal.title")}
@@ -187,7 +239,9 @@ const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl }) => {
 				{i18n.t("messageOptionsMenu.confirmationModal.message")}
 			</EditMessageModal>
 			<Menu
-				anchorEl={anchorEl}
+				anchorEl={contextMenuPosition ? undefined : anchorEl}
+				anchorReference={contextMenuPosition ? "anchorPosition" : "anchorEl"}
+				anchorPosition={contextMenuPosition || undefined}
 				getContentAnchorEl={null}
 				anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
 				transformOrigin={{ vertical: "top", horizontal: "right" }}
@@ -197,49 +251,88 @@ const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl }) => {
 				{message.isPrivate
 					? [
 						message.fromMe && (
-						<MenuItem key="edit" onClick={handleOpenEditMessageModal}>
-							{i18n.t("messageOptionsMenu.edit")}
+						<MenuItem key="edit" dense onClick={handleOpenEditMessageModal}>
+							<ListItemIcon className={classes.menuItemIcon}>
+								<EditOutlinedIcon fontSize="small" />
+							</ListItemIcon>
+							<ListItemText primary={i18n.t("messageOptionsMenu.edit")} />
 						</MenuItem>
 						),
 						message.fromMe && (
-						<MenuItem key="delete" onClick={handleOpenConfirmationModal}>
-							{i18n.t("messageOptionsMenu.delete")}
+						<MenuItem key="delete" dense onClick={handleOpenConfirmationModal}>
+							<ListItemIcon className={classes.menuItemIcon}>
+								<DeleteOutlineIcon fontSize="small" />
+							</ListItemIcon>
+							<ListItemText primary={i18n.t("messageOptionsMenu.delete")} />
 						</MenuItem>
 						)
 					]
 					: [
-						<MenuItem key="forward" onClick={handleSetShowSelectCheckbox}>
-						{i18n.t("messageOptionsMenu.forward")}
+						<MenuItem key="reply" dense onClick={hanldeReplyMessage}>
+							<ListItemIcon className={classes.menuItemIcon}>
+								<ReplyIcon fontSize="small" />
+							</ListItemIcon>
+							<ListItemText primary={i18n.t("messageOptionsMenu.reply")} />
 						</MenuItem>,
-						<MenuItem key="select" onClick={handleSetShowSelectCheckbox}>
-						Seleccionar mensajes
+						<MenuItem key="copy" dense onClick={handleCopyMessage}>
+							<ListItemIcon className={classes.menuItemIcon}>
+								<FileCopyOutlinedIcon fontSize="small" />
+							</ListItemIcon>
+							<ListItemText primary="Copiar" />
 						</MenuItem>,
-						<MenuItem key="star" onClick={handleToggleStarMessage}>
-						{message.isStarred ? "Quitar destacado" : "Destacar mensaje"}
+						<MenuItem key="react" dense onClick={openReactionsMenu}>
+							<ListItemIcon className={classes.menuItemIcon}>
+								<InsertEmoticonIcon fontSize="small" />
+							</ListItemIcon>
+							<ListItemText primary={i18n.t("messageOptionsMenu.react")} />
+						</MenuItem>,
+						<MenuItem key="forward" dense onClick={handleSetShowSelectCheckbox}>
+							<ListItemIcon className={classes.menuItemIcon}>
+								<ReplyIcon fontSize="small" style={{ transform: "scaleX(-1)" }} />
+							</ListItemIcon>
+							<ListItemText primary={i18n.t("messageOptionsMenu.forward")} />
+						</MenuItem>,
+						<MenuItem key="star" dense onClick={handleToggleStarMessage}>
+							<ListItemIcon className={classes.menuItemIcon}>
+								{message.isStarred ? (
+									<StarIcon fontSize="small" style={{ color: "#f59e0b" }} />
+								) : (
+									<StarBorderIcon fontSize="small" />
+								)}
+							</ListItemIcon>
+							<ListItemText primary={message.isStarred ? "Quitar destacado" : "Destacar"} />
 						</MenuItem>,
 						message.fromMe && (
-						<MenuItem key="edit" onClick={handleOpenEditMessageModal}>
-							{i18n.t("messageOptionsMenu.edit")}
+						<MenuItem key="edit" dense onClick={handleOpenEditMessageModal}>
+							<ListItemIcon className={classes.menuItemIcon}>
+								<EditOutlinedIcon fontSize="small" />
+							</ListItemIcon>
+							<ListItemText primary={i18n.t("messageOptionsMenu.edit")} />
 						</MenuItem>
 						),
-						message.fromMe && (
-						<MenuItem key="delete" onClick={handleOpenConfirmationModal}>
-							{i18n.t("messageOptionsMenu.delete")}
-						</MenuItem>
-						),
-						<MenuItem key="reply" onClick={hanldeReplyMessage}>
-						{i18n.t("messageOptionsMenu.reply")}
+						<Divider key="div-select" style={{ margin: "4px 0" }} />,
+						<MenuItem key="select" dense onClick={handleSetShowSelectCheckbox}>
+							<ListItemIcon className={classes.menuItemIcon}>
+								<CheckBoxOutlinedIcon fontSize="small" />
+							</ListItemIcon>
+							<ListItemText primary="Seleccionar" />
 						</MenuItem>,
-						<MenuItem key="react" onClick={openReactionsMenu}>
-						{i18n.t("messageOptionsMenu.react")}
+						<Divider key="div-delete" style={{ margin: "4px 0" }} />,
+						<MenuItem key="delete" dense onClick={handleOpenConfirmationModal}>
+							<ListItemIcon className={classes.menuItemIcon}>
+								<DeleteOutlineIcon fontSize="small" />
+							</ListItemIcon>
+							<ListItemText primary={i18n.t("messageOptionsMenu.delete")} />
 						</MenuItem>
 					]
 				}
 			</Menu>
 
 			<Popover
-					open={Boolean(reactionAnchorEl)}
-					anchorEl={reactionAnchorEl}
+					open={Boolean(reactionAnchorEl) || Boolean(reactionPosition)}
+					anchorEl={reactionPosition ? undefined : reactionAnchorEl}
+					anchorReference={reactionPosition ? "anchorPosition" : "anchorEl"}
+					anchorPosition={reactionPosition || undefined}
 					onClose={closeReactionsMenu}
 					anchorOrigin={{
 						vertical: 'bottom',
@@ -309,6 +402,10 @@ MessageOptionsMenu.propTypes = {
     menuOpen: PropTypes.bool.isRequired,
     handleClose: PropTypes.func.isRequired,
     anchorEl: PropTypes.object,
+    contextMenuPosition: PropTypes.shape({
+        left: PropTypes.number,
+        top: PropTypes.number
+    }),
     onReaction: PropTypes.func, // Callback opcional chamado após uma reação
     availableReactions: PropTypes.arrayOf(PropTypes.string) // Lista opcional de reações disponíveis
 }
