@@ -1167,9 +1167,9 @@ const MessageInputCustom = (props) => {
     pendingAutoCloseRef.current = null;
   }, [ticketId]);
 
-  const scheduleQuickAutoClose = (minutes) => {
-    if (!ticketId || ticketId === "undefined" || !(Number(minutes) > 0)) return;
-    api.post(`/tickets/${ticketId}/schedule-auto-close`, {
+  const scheduleQuickAutoClose = (minutes, targetTicketId = ticketId) => {
+    if (!targetTicketId || targetTicketId === "undefined" || !(Number(minutes) > 0)) return;
+    api.post(`/tickets/${targetTicketId}/schedule-auto-close`, {
       minutes: Number(minutes),
     }).catch(() => {});
   };
@@ -1449,11 +1449,15 @@ const MessageInputCustom = (props) => {
     }
 
     // Envío del archivo al endpoint adecuado
+    const targetTicketId = ticketId;
+    const autoCloseMinutes = pendingAutoCloseRef.current;
+    pendingAutoCloseRef.current = null;
+
     try {
       const endpoint =
         channelType && !["whatsapp", "baileys", "evolution", "whatsapp_business", "facebook_messenger"].includes(channelType.toLowerCase())
-          ? `/hub-message/${ticketId}`
-          : `/messages/${ticketId}`;
+          ? `/hub-message/${targetTicketId}`
+          : `/messages/${targetTicketId}`;
 
       await api.post(endpoint, formData, {
         onUploadProgress: (event) => {
@@ -1462,9 +1466,8 @@ const MessageInputCustom = (props) => {
         },
       });
 
-      if (pendingAutoCloseRef.current) {
-        scheduleQuickAutoClose(pendingAutoCloseRef.current);
-        pendingAutoCloseRef.current = null;
+      if (autoCloseMinutes) {
+        scheduleQuickAutoClose(autoCloseMinutes, targetTicketId);
       }
 
       setLoading(false);
@@ -1561,18 +1564,24 @@ const MessageInputCustom = (props) => {
       })
     );
 
+    const targetTicketId = ticketId;
+    const autoCloseMinutes = pendingAutoCloseRef.current;
+    pendingAutoCloseRef.current = null;
+
     try {
       const activeChannelType = await resolveChannelType();
       if (["whatsapp_business", "baileys", "evolution", "whatsapp", "facebook_messenger"].includes(activeChannelType)) {
-        await api.post(`/messages/${ticketId}`, message);
+        await api.post(`/messages/${targetTicketId}`, message);
       } else {
-        await api.post(`/hub-message/${ticketId}`, message);
+        await api.post(`/hub-message/${targetTicketId}`, message);
       }
-      if (!currentPrivate && pendingAutoCloseRef.current) {
-        scheduleQuickAutoClose(pendingAutoCloseRef.current);
+      if (!currentPrivate && autoCloseMinutes) {
+        scheduleQuickAutoClose(autoCloseMinutes, targetTicketId);
       }
-      pendingAutoCloseRef.current = null;
     } catch (err) {
+      if (autoCloseMinutes) {
+        pendingAutoCloseRef.current = autoCloseMinutes;
+      }
       window.dispatchEvent(new CustomEvent("clezapp:optimistic-message-fail", { detail: { tempId } }));
       // Si la petición falla, restaurar el texto para que el operador no lo pierda
       setInputMessage(currentText);
