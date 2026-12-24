@@ -732,7 +732,7 @@ export const runAIAgent = async ({
         .map((q) => `- ID ${q.id}: ${q.name}${q.id === ticket.queueId ? " (departamento actual)" : ""}`)
         .join("\n") +
       `\n- REGLA DE TRANSFERENCIA ESTRICTA: NO transfieras por preguntas generales, consultas de precios, curiosidad o mensajes ambiguos; respóndelos tú mismo en el departamento actual.\n` +
-      `- Solo cuando el cliente cumpla claramente el criterio para pasar a otro departamento distinto al actual, incluye al final de tu respuesta la etiqueta oculta: [TRANSFERIR_FILA: ID] (por ejemplo: [TRANSFERIR_FILA: ${transferableQueues[0].id}]). El cliente nunca verá esa etiqueta.`
+      `- Solo cuando el cliente cumpla claramente el criterio para pasar a otro departamento distinto al actual, incluye al final de tu respuesta la etiqueta oculta exacta: [TRANSFERIR_FILA: ID] (por ejemplo: [TRANSFERIR_FILA: ${transferableQueues[0].id}]). Escríbela literalmente como TRANSFERIR_FILA (con A al final). El cliente nunca verá esa etiqueta.`
       : "") +
     `\n\n[RELOJ DEL SISTEMA: Hoy es ${weekdayEs}, hora actual ${nowHora} (formato 24h). Si el cliente pregunta por horario, si está abierto/cerrado o si hay asesores disponibles, compara exactamente ${nowHora} con el horario definido en tu Prompt antes de responder.]`
   );
@@ -813,7 +813,7 @@ export const runAIAgent = async ({
     }
 
     let targetQueueToTransfer: Queue | undefined;
-    const transferRegex = /\[TRANSFERIR_FILA:\s*(\d+)\]/gi;
+    const transferRegex = /\[TRANSFERIR_(?:FIL[AO]|DEPARTAMENTO|ÁREA|AREA|COLA)\s*:\s*(\d+)\s*\]/gi;
     let transferMatch: RegExpExecArray | null;
     while ((transferMatch = transferRegex.exec(aiReply)) !== null) {
       const candidateId = Number(transferMatch[1]);
@@ -822,7 +822,7 @@ export const runAIAgent = async ({
         targetQueueToTransfer = foundQueue;
       }
     }
-    aiReply = aiReply.replace(/\[TRANSFERIR_FILA:\s*\d+\]/gi, "").trim();
+    aiReply = aiReply.replace(transferRegex, "").trim();
 
     const noteRegex = /\[NOTA_INTERNA:\s*([^\]]+)\]/gi;
     let noteMatch: RegExpExecArray | null;

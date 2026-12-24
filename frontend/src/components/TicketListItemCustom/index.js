@@ -677,7 +677,9 @@ const TicketListItemCustom = ({
         userId: user?.id,
         markAsRead,
       });
-      history.push(`/tickets/${ticket.uuid}`);
+      if (markAsRead) {
+        history.push(`/tickets/${ticket.uuid}`);
+      }
     } catch (err) {
       toastError(err);
     } finally {
