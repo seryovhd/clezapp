@@ -27,6 +27,9 @@ import CheckIsValidContact from "../services/WbotServices/CheckIsValidContact";
 import { NotificationService } from "../services/NotificationService";
 import { switchTicketBotMode } from "../services/IntegrationsServices/AIService";
 import crypto from "crypto";
+import fs from "fs";
+import path from "path";
+import mime from "mime-types";
 
 type IndexQuery = {
   pageNumber?: string;
@@ -807,4 +810,123 @@ export const contactHistory = async (req: Request, res: Response): Promise<Respo
     count,
     hasMore: offset + rows.length < count
   });
+};
+
+export const forwardMessage = async (req: Request, res: Response): Promise<Response> => {
+  const { messageId, contactId, signMessage } = req.body;
+  const { companyId, id: userId } = req.user;
+
+  if (!messageId || !contactId) {
+    throw new AppError("ERR_FORWARD_MISSING_PARAMS", 400);
+  }
+
+  const origMessage = await Message.findOne({
+    where: { id: String(messageId), companyId },
+    include: [{ model: Ticket, as: "ticket" }]
+  });
+  if (!origMessage) {
+    throw new AppError("Mensaje original no encontrado", 404);
+  }
+
+  const targetContact = await Contact.findOne({
+    where: { id: Number(contactId), companyId }
+  });
+  if (!targetContact) {
+    throw new AppError("Contacto destino no encontrado", 404);
+  }
+
+  let whatsappId = origMessage.ticket?.whatsappId;
+  if (!whatsappId) {
+    const defaultWa = await Whatsapp.findOne({
+      where: { companyId },
+      order: [["isDefault", "DESC"], ["id", "ASC"]]
+    });
+    whatsappId = defaultWa?.id;
+  }
+  if (!whatsappId) {
+    throw new AppError("ERR_NO_WHATSAPP_CONNECTION", 400);
+  }
+
+  let targetTicket = await FindOrCreateTicketService(
+    targetContact,
+    whatsappId,
+    0,
+    companyId,
+    targetContact.isGroup ? targetContact : undefined
+  );
+
+  if (targetTicket && (targetTicket.status !== "open" || !targetTicket.userId)) {
+    const updated = await UpdateTicketService({
+      ticketData: {
+        status: "open",
+        userId: Number(userId)
+      },
+      ticketId: String(targetTicket.id),
+      companyId
+    });
+    if (updated?.ticket) {
+      targetTicket = updated.ticket;
+    }
+  }
+
+  const rawBody = origMessage.body ? String(origMessage.body) : "";
+  let forwardBody = rawBody;
+  if (signMessage && forwardBody) {
+    const sender = await User.findByPk(Number(userId), { attributes: ["name"] });
+    if (sender?.name) {
+      forwardBody = `*${sender.name}:*\n${forwardBody}`;
+    }
+  }
+
+  let sentViaMedia = false;
+  if (origMessage.mediaUrl) {
+    const cleanRel = String(origMessage.mediaUrl)
+      .replace(/^https?:\/\/[^/]+\/public\//i, "")
+      .replace(/^\/?public\//i, "")
+      .replace(/^\/+/, "");
+    const publicRoot = path.resolve(__dirname, "..", "..", "..", "public");
+    const candidatePath = path.resolve(publicRoot, cleanRel);
+    const companyCandidatePath = path.resolve(publicRoot, `company${companyId}`, cleanRel);
+    const resolvedFile = fs.existsSync(candidatePath)
+      ? candidatePath
+      : fs.existsSync(companyCandidatePath)
+      ? companyCandidatePath
+      : null;
+
+    if (resolvedFile) {
+      const filename = path.basename(resolvedFile);
+      const mimetype = mime.lookup(resolvedFile) || "application/octet-stream";
+      const stats = fs.statSync(resolvedFile);
+      const mediaFile = {
+        fieldname: "medias",
+        originalname: filename,
+        encoding: "7bit",
+        mimetype,
+        destination: path.dirname(resolvedFile),
+        filename,
+        path: resolvedFile,
+        size: stats.size
+      } as Express.Multer.File;
+
+      await SendWhatsAppMedia({
+        media: mediaFile,
+        ticket: targetTicket,
+        companyId,
+        body: forwardBody,
+        isForwarded: true
+      });
+      sentViaMedia = true;
+    }
+  }
+
+  if (!sentViaMedia) {
+    await SendWhatsAppMessage({
+      body: forwardBody || "Mensaje reenviado",
+      ticket: targetTicket,
+      isForwarded: true
+    });
+  }
+
+  const fullTicket = await ShowTicketService(targetTicket.id, companyId);
+  return res.status(200).json({ ticket: fullTicket });
 };

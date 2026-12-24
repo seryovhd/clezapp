@@ -18,4 +18,5 @@ messageRoutes.delete("/messages/:messageId", isAuth, MessageController.remove);
 messageRoutes.post("/api/messages/send", tokenAuth, upload.array("medias"), MessageController.send);
 messageRoutes.post('/messages/:messageId/reactions', isAuth, MessageController.addReaction);
 messageRoutes.post("/messages/edit/:messageId", isAuth, MessageController.edit);
+messageRoutes.post("/message/forward", isAuth, MessageController.forwardMessage);
 export default messageRoutes;

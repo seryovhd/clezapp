@@ -1300,8 +1300,8 @@ const MessageInputCustom = (props) => {
 
   const handleOpenModalForward = () => {
     if (selectedMessages.length === 0) {
-      setForwardMessageModalOpen(false)
-      toastError(i18n.t("messagesList.header.notMessage"));
+      setForwardMessageModalOpen(false);
+      toastError("Selecciona al menos un mensaje para reenviar");
       return;
     }
     setForwardMessageModalOpen(true);

@@ -75,6 +75,7 @@ const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl, contextM
 		showSelectMessageCheckbox,
 		setShowSelectMessageCheckbox,
 		selectedMessages,
+		setSelectedMessages,
 		forwardMessageModalOpen,
 		setForwardMessageModalOpen } = useContext(ForwardMessageContext);
 		
@@ -151,6 +152,17 @@ const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl, contextM
 
 	const handleSetShowSelectCheckbox = () => {
 		setShowSelectMessageCheckbox(!showSelectMessageCheckbox);
+		handleClose();
+	};
+
+	const handleForwardSingleMessage = () => {
+		if (message?.id) {
+			setShowSelectMessageCheckbox(true);
+			setSelectedMessages((prev) => {
+				const list = Array.isArray(prev) ? prev : [];
+				return list.some((m) => m.id === message.id) ? list : [...list, message];
+			});
+		}
 		handleClose();
 	};
 
@@ -350,7 +362,7 @@ const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl, contextM
 							</ListItemIcon>
 							<ListItemText primary={i18n.t("messageOptionsMenu.react")} />
 						</MenuItem>,
-						<MenuItem key="forward" dense onClick={handleSetShowSelectCheckbox}>
+						<MenuItem key="forward" dense onClick={handleForwardSingleMessage}>
 							<ListItemIcon className={classes.menuItemIcon}>
 								<ReplyIcon fontSize="small" style={{ transform: "scaleX(-1)" }} />
 							</ListItemIcon>

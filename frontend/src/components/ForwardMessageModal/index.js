@@ -71,14 +71,17 @@ const ForwardMessageModal = ({ messages, onClose, modalOpen }) => {
 				setMessageSending(message.id);
 				const response = await api.post('/message/forward', { messageId: message.id, contactId: contactL.id, signMessage: signMessage });
 				responseList.push(response);
-				sleep(900);
+				await sleep(300);
 			} catch (error) {
 				toastError(error);
 			}
 		}
 		setSending(false);
+		const forwardedTicket = responseList[0]?.data?.ticket;
 		handleClose();
-		// history.push('/tickets');
+		if (forwardedTicket?.uuid) {
+			history.push(`/tickets/${forwardedTicket.uuid}`);
+		}
 	}
 
 	const handleSelectOption = (e, newValue) => {
@@ -216,9 +219,9 @@ const ForwardMessageModal = ({ messages, onClose, modalOpen }) => {
 						disabled={!selectedContact || sending}
 						onClick={() => handleForwardMessage(selectedContact)}
 						color="primary"
-						loading={loading}
+						loading={loading || sending}
 					>
-						Encaminhar
+						Reenviar
 					</ButtonWithSpinner>
 				</DialogActions>
 			</Dialog>
