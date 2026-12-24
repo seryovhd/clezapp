@@ -18,6 +18,7 @@ import { v4 as uuidv4 } from "uuid";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { TicketsContext } from "../../context/Tickets/TicketsContext";
 import toastError from "../../errors/toastError";
+import { handleBackdropContextMenu } from "../../helpers/retargetContextMenu";
 import api from "../../services/api";
 import ButtonWithSpinner from "../ButtonWithSpinner";
 import TicketMessagesDialog from "../TicketMessagesDialog";
@@ -1176,6 +1177,7 @@ const TicketListItemCustom = ({
                   open={Boolean(menuAnchorEl) || Boolean(contextMenuPosition)}
                   onClose={handleCloseMenu}
                   onClick={(e) => e.stopPropagation()}
+                  onContextMenu={(e) => handleBackdropContextMenu(e, handleCloseMenu)}
                   anchorReference={contextMenuPosition ? "anchorPosition" : "anchorEl"}
                   anchorPosition={
                     contextMenuPosition

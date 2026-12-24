@@ -6,7 +6,10 @@ import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
 import EvolutionApiService from "../EvolutionApiServices/EvolutionApiService";
 
-const DeleteWhatsAppMessage = async (messageId: string): Promise<Message> => {
+const DeleteWhatsAppMessage = async (
+  messageId: string,
+  mode: "everyone" | "me" = "everyone"
+): Promise<Message> => {
   const message = await Message.findByPk(messageId, {
     include: [
       {
@@ -21,8 +24,8 @@ const DeleteWhatsAppMessage = async (messageId: string): Promise<Message> => {
     throw new AppError("No message found with this ID.", 404);
   }
 
-  // Si es un mensaje del cliente (!fromMe), solo se elimina localmente en Clezapp para ocultarlo de la vista
-  if (!message.fromMe) {
+  // Si es "Eliminar para mí" o es un mensaje del cliente (!fromMe), solo se elimina localmente en Clezapp
+  if (mode === "me" || !message.fromMe) {
     const snapshot = {
       id: message.id,
       ticketId: message.ticketId,

@@ -14,7 +14,8 @@ import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import { i18n } from "../../translate/i18n";
 import api from "../../services/api";
 import ConfirmationModal from "../ConfirmationModal";
-import { Menu, MenuItem, Divider, ListItemIcon, ListItemText, Grid, Popover, IconButton, makeStyles } from "@material-ui/core";
+import { Menu, MenuItem, Divider, ListItemIcon, ListItemText, Grid, Popover, IconButton, Dialog, DialogContent, Button, Typography, makeStyles } from "@material-ui/core";
+import { handleBackdropContextMenu } from "../../helpers/retargetContextMenu";
 import { ReplyMessageContext } from "../../context/ReplyingMessage/ReplyingMessageContext";
 import EditMessageModal from "../EditMessageModal";
 import { ForwardMessageContext } from "../../context/ForwarMessage/ForwardMessageContext";
@@ -78,14 +79,21 @@ const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl, contextM
 		setForwardMessageModalOpen } = useContext(ForwardMessageContext);
 		
 
-	const handleDeleteMessage = async () => {
+	const handleDeleteMessage = async (mode = "everyone") => {
+		setConfirmationOpen(false);
 		try {
-			await api.delete(`/messages/${message.id}`);
-			console.log("🧨 Eliminando mensaje -2:", message.id);
+			await api.delete(`/messages/${message.id}`, { params: { mode } });
 		} catch (err) {
 			toastError(err);
 		}
 	};
+
+	const msgCreatedMs = message?.createdAt ? new Date(message.createdAt).getTime() : 0;
+	const nowMs = Date.now();
+	const canEditMessage = Boolean(message?.fromMe && msgCreatedMs > 0 && nowMs - msgCreatedMs <= 15 * 60 * 1000);
+	const canDeleteForEveryone = Boolean(
+		message?.fromMe && !message?.isPrivate && msgCreatedMs > 0 && nowMs - msgCreatedMs <= 48 * 60 * 60 * 1000
+	);
 
 	const openReactionsMenu = (event) => {
 		if (anchorEl) {
@@ -219,16 +227,71 @@ const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl, contextM
 				setShowSelectMessageCheckbox(false);
 			}}
 				/>
-			<ConfirmationModal
-				title={i18n.t("messageOptionsMenu.confirmationModal.title")}
+			<Dialog
 				open={confirmationOpen}
-				onClose={setConfirmationOpen}
-				onConfirm={handleDeleteMessage}
+				onClose={() => setConfirmationOpen(false)}
+				maxWidth="xs"
+				PaperProps={{
+					style: {
+						borderRadius: 16,
+						padding: "8px 10px",
+						minWidth: 290,
+					}
+				}}
 			>
-				{message?.fromMe
-					? i18n.t("messageOptionsMenu.confirmationModal.message")
-					: "¿Deseas eliminar este mensaje del cliente para ocultarlo de tu vista en Clezapp?"}
-			</ConfirmationModal>
+				<DialogContent style={{ textAlign: "center", padding: "18px 16px 12px" }}>
+					<Typography variant="h6" style={{ fontSize: "1.05rem", fontWeight: 600, marginBottom: 16 }}>
+						¿Quieres eliminar este mensaje?
+					</Typography>
+					<div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+						{canDeleteForEveryone && (
+							<Button
+								variant="outlined"
+								fullWidth
+								onClick={() => handleDeleteMessage("everyone")}
+								style={{
+									borderRadius: 24,
+									textTransform: "none",
+									fontWeight: 600,
+									color: "#ef4444",
+									borderColor: "rgba(239, 68, 68, 0.45)",
+									padding: "8px 16px",
+								}}
+							>
+								Eliminar para todos
+							</Button>
+						)}
+						<Button
+							variant="outlined"
+							fullWidth
+							onClick={() => handleDeleteMessage("me")}
+							style={{
+								borderRadius: 24,
+								textTransform: "none",
+								fontWeight: 600,
+								color: canDeleteForEveryone ? "#00a884" : "#ef4444",
+								borderColor: canDeleteForEveryone ? "rgba(0, 168, 132, 0.45)" : "rgba(239, 68, 68, 0.45)",
+								padding: "8px 16px",
+							}}
+						>
+							Eliminar para mí
+						</Button>
+						<Button
+							fullWidth
+							onClick={() => setConfirmationOpen(false)}
+							style={{
+								borderRadius: 24,
+								textTransform: "none",
+								fontWeight: 600,
+								color: "#00a884",
+								padding: "6px 16px",
+							}}
+						>
+							Cancelar
+						</Button>
+					</div>
+				</DialogContent>
+			</Dialog>
 			<EditMessageModal
 				title={i18n.t("messageOptionsMenu.editMessageModal.title")}
 				open={confirmationEditOpen}
@@ -247,10 +310,11 @@ const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl, contextM
 				transformOrigin={{ vertical: "top", horizontal: "right" }}
 				open={menuOpen}
 				onClose={handleClose}
+				onContextMenu={(e) => handleBackdropContextMenu(e, handleClose)}
 				>
 				{message.isPrivate
 					? [
-						message.fromMe && (
+						canEditMessage && (
 						<MenuItem key="edit" dense onClick={handleOpenEditMessageModal}>
 							<ListItemIcon className={classes.menuItemIcon}>
 								<EditOutlinedIcon fontSize="small" />
@@ -302,7 +366,7 @@ const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl, contextM
 							</ListItemIcon>
 							<ListItemText primary={message.isStarred ? "Quitar destacado" : "Destacar"} />
 						</MenuItem>,
-						message.fromMe && (
+						canEditMessage && (
 						<MenuItem key="edit" dense onClick={handleOpenEditMessageModal}>
 							<ListItemIcon className={classes.menuItemIcon}>
 								<EditOutlinedIcon fontSize="small" />

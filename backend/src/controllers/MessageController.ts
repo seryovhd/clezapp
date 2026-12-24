@@ -258,8 +258,9 @@ const sendPrivateMessage = async (
 export const remove = async (req: Request, res: Response): Promise<Response> => {
   const { messageId } = req.params;
   const { companyId } = req.user;
+  const mode = req.query?.mode === "me" ? "me" : "everyone";
 
-  const message = await DeleteWhatsAppMessage(messageId);
+  const message = await DeleteWhatsAppMessage(messageId, mode);
 
   const io = getIO();
   const fullTicket = await ShowTicketService(message.ticketId, companyId);
