@@ -13,6 +13,28 @@ import { intersection } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
 import Setting from "../../models/Setting";
 
+const priorityMinutesCache = new Map<number, { value: number; expiresAt: number }>();
+const PRIORITY_CACHE_TTL_MS = 30000;
+
+const getNewAcceptedPriorityMinutes = async (companyId: number): Promise<number> => {
+  const now = Date.now();
+  const cached = priorityMinutesCache.get(companyId);
+  if (cached && cached.expiresAt > now) {
+    return cached.value;
+  }
+  const prioritySetting = await Setting.findOne({
+    where: { companyId, key: "newAcceptedPriorityMinutes" },
+    attributes: ["value"]
+  });
+  const parsedPriorityMinutes = prioritySetting ? Number(prioritySetting.value) : 5;
+  const value =
+    Number.isFinite(parsedPriorityMinutes) && parsedPriorityMinutes >= 0
+      ? Math.min(Math.floor(parsedPriorityMinutes), 1440)
+      : 5;
+  priorityMinutesCache.set(companyId, { value, expiresAt: now + PRIORITY_CACHE_TTL_MS });
+  return value;
+};
+
 interface Request {
   searchParam?: string;
   pageNumber?: string;
@@ -352,17 +374,20 @@ const ListTicketsService = async ({
   }
 
   if (requiredTagIds.length > 0) {
-    const ticketsTagFilter: any[] | null = [];
-    for (let tag of requiredTagIds) {
-      const ticketTags = await TicketTag.findAll({
-        where: { tagId: tag }
-      });
-      if (ticketTags) {
-        ticketsTagFilter.push(ticketTags.map(t => t.ticketId));
-      }
+    const allTicketTags = await TicketTag.findAll({
+      where: { tagId: { [Op.in]: requiredTagIds } },
+      attributes: ["ticketId", "tagId"]
+    });
+    const byTag = new Map<number, number[]>();
+    for (const tid of requiredTagIds) byTag.set(tid, []);
+    for (const row of allTicketTags) {
+      const arr = byTag.get(row.tagId);
+      if (arr) arr.push(row.ticketId);
     }
-
-    const ticketsIntersection: number[] = intersection(...ticketsTagFilter);
+    const ticketsIntersection: number[] = intersection(...Array.from(byTag.values()));
+    if (ticketsIntersection.length === 0) {
+      return { tickets: [], count: 0, hasMore: false };
+    }
 
     whereCondition = {
       ...whereCondition,
@@ -418,14 +443,7 @@ const ListTicketsService = async ({
   //console.log("=== CONSULTA FINAL A BD ===");
   //console.log("WhereCondition final con companyId:", whereCondition);
 
-  const prioritySetting = await Setting.findOne({
-    where: { companyId, key: "newAcceptedPriorityMinutes" }
-  });
-  const parsedPriorityMinutes = prioritySetting ? Number(prioritySetting.value) : 5;
-  const newAcceptedMinutes =
-    Number.isFinite(parsedPriorityMinutes) && parsedPriorityMinutes >= 0
-      ? Math.min(Math.floor(parsedPriorityMinutes), 1440)
-      : 5;
+  const newAcceptedMinutes = await getNewAcceptedPriorityMinutes(companyId);
 
   const sortDateLiteral =
     newAcceptedMinutes > 0
@@ -434,19 +452,47 @@ const ListTicketsService = async ({
         )
       : literal('COALESCE("Ticket"."lastMessageAt", "Ticket"."updatedAt")');
 
-  const { count, rows: tickets } = await Ticket.findAndCountAll({
-    where: whereCondition,
-    include: includeCondition,
-    distinct: true,
-    limit,
-    offset,
-    order: [
-      ["isPinned", "DESC"],
-      ["pinnedAt", "DESC NULLS LAST"],
-      [sortDateLiteral, "DESC"]
-    ],
-    subQuery: false
-  });
+  const orderClause: any = [
+    ["isPinned", "DESC"],
+    ["pinnedAt", "DESC NULLS LAST"],
+    [sortDateLiteral, "DESC"]
+  ];
+
+  let count = 0;
+  let tickets: Ticket[] = [];
+
+  if (!searchParam) {
+    const [totalCount, idRows] = await Promise.all([
+      Ticket.count({ where: whereCondition }),
+      Ticket.findAll({
+        where: whereCondition,
+        attributes: ["id"],
+        limit,
+        offset,
+        order: orderClause
+      })
+    ]);
+    count = totalCount;
+    if (idRows.length > 0) {
+      tickets = await Ticket.findAll({
+        where: { id: { [Op.in]: idRows.map((r) => r.id) } },
+        include: includeCondition,
+        order: orderClause
+      });
+    }
+  } else {
+    const result = await Ticket.findAndCountAll({
+      where: whereCondition,
+      include: includeCondition,
+      distinct: true,
+      limit,
+      offset,
+      order: orderClause,
+      subQuery: false
+    });
+    count = result.count;
+    tickets = result.rows;
+  }
 
   //console.log("Tickets devueltos por findAndCountAll:", tickets.length);
   //console.log("=== FIN CONSULTA ===");

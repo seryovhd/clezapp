@@ -1852,8 +1852,11 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
         )}
       </div>
       <Fade in={loading && pageNumber === 1} timeout={{ enter: 250, exit: 250 }}>
-        <div className={classes.circleLoadingContainer}>
+        <div className={classes.circleLoadingContainer} style={{ flexDirection: "column", gap: 8 }}>
           <CircularProgress className={classes.circleLoading} size={32} />
+          <span style={{ fontSize: "0.82rem", color: "#54656f", background: "rgba(255,255,255,0.92)", padding: "3px 10px", borderRadius: 12, boxShadow: "0 1px 4px rgba(0,0,0,0.08)" }}>
+            Cargando conversación...
+          </span>
         </div>
       </Fade>
     </div>

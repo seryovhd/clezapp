@@ -7,6 +7,8 @@ import Paper from "@material-ui/core/Paper";
 import Button from "@material-ui/core/Button";
 import IconButton from "@material-ui/core/IconButton";
 import Typography from "@material-ui/core/Typography";
+import CircularProgress from "@material-ui/core/CircularProgress";
+import LinearProgress from "@material-ui/core/LinearProgress";
 import CheckCircleIcon from "@material-ui/icons/CheckCircle";
 import CloseIcon from "@material-ui/icons/Close";
 import TransferTicketModal from "../TransferTicketModalCustom";
@@ -140,6 +142,7 @@ const TicketsListCustom = (props) => {
   const classes = useStyles();
   const history = useHistory();
   const [pageNumber, setPageNumber] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [ticketsList, setTicketsList] = useState([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -183,7 +186,11 @@ const TicketsListCustom = (props) => {
     }
 
     if (!isSilent) {
-      setLoading(true);
+      if (shouldReset) {
+        setLoading(true);
+      } else {
+        setLoadingMore(true);
+      }
     }
 
     try {
@@ -247,7 +254,11 @@ const TicketsListCustom = (props) => {
       setHasMore(false);
     } finally {
       if (!isSilent) {
-        setLoading(false);
+        if (!shouldReset) {
+          setLoadingMore(false);
+        } else if (abortControllerRef.current === controller) {
+          setLoading(false);
+        }
       }
     }
   };
@@ -257,19 +268,42 @@ const TicketsListCustom = (props) => {
   const usersKey = JSON.stringify(users || []);
   const whatsappIdsKey = JSON.stringify(whatsappIds || []);
 
+  const prevSearchRef = useRef(searchParam);
+
   // CARGA INICIAL Y AL CAMBIAR DEPENDENCIAS
   // Pestañas pesadas (closed, postponed, all) solo recargan si están visibles; si están ocultas, se marcan para recargar al volver a entrar
   useEffect(() => {
     const isHeavyTab = status === "closed" || status === "postponed" || status === "all";
     if (isHeavyTab && !isActive) {
       needsReloadRef.current = true;
-      return;
+      prevSearchRef.current = searchParam;
+      return undefined;
     }
     needsReloadRef.current = false;
+    const isSearchChange = prevSearchRef.current !== searchParam;
+    prevSearchRef.current = searchParam;
+
+    if (isSearchChange) {
+      const timer = setTimeout(() => {
+        setPageNumber(1);
+        loadTickets(1, true, false);
+      }, 280);
+      return () => clearTimeout(timer);
+    }
+
     setPageNumber(1);
     loadTickets(1, true, false);
+    return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, queueIdsKey, showAll, adminShowAll, searchParam, tagsKey, usersKey, whatsappIdsKey, dateRange, withUnreadMessages]);
+
+  useEffect(() => {
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (isActive && needsReloadRef.current) {
@@ -708,13 +742,13 @@ const TicketsListCustom = (props) => {
   }, [nonGroupTickets, updateCount]);
 
   const loadMore = () => {
-    if (hasMore && !loading) {
+    if (hasMore && !loading && !loadingMore) {
       setPageNumber((prevState) => prevState + 1);
     }
   };
 
   const handleScroll = (e) => {
-    if (!hasMore || loading) return;
+    if (!hasMore || loading || loadingMore) return;
     const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
     if (scrollHeight - (scrollTop + 100) < clientHeight) {
       loadMore();
@@ -816,6 +850,10 @@ const TicketsListCustom = (props) => {
         </div>
       )}
 
+      {loading && nonGroupTickets.length > 0 && (
+        <LinearProgress style={{ height: 3, flexShrink: 0 }} />
+      )}
+
       <Paper square elevation={0} className={classes.ticketsList} onScroll={handleScroll}>
         <List style={{ paddingTop: 0, paddingRight: 2 }}>
           {nonGroupTickets.length === 0 && !loading ? (
@@ -836,6 +874,14 @@ const TicketsListCustom = (props) => {
             ))
           )}
           {loading && nonGroupTickets.length === 0 && <TicketsListSkeleton />}
+          {loadingMore && (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "12px 0" }}>
+              <CircularProgress size={18} />
+              <Typography variant="caption" color="textSecondary">
+                Cargando más chats...
+              </Typography>
+            </div>
+          )}
         </List>
       </Paper>
     </Paper>
