@@ -83,6 +83,11 @@ const useStyles = makeStyles((theme) => ({
     flexGrow: 1,
     padding: "10px 20px 10px 20px",
     overflowY: "scroll",
+    overflowX: "hidden",
+    boxSizing: "border-box",
+    [theme.breakpoints.down("xs")]: {
+      padding: "8px 8px 8px 8px",
+    },
     ...theme.scrollbarStyles,
     "& a": {
       color: (theme.palette?.type || theme.mode) === 'dark' ? "#21c063" : "#027eb5",
@@ -117,6 +122,14 @@ const useStyles = makeStyles((theme) => ({
     marginTop: 2,
     minWidth: 100,
     maxWidth: 600,
+    boxSizing: "border-box",
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+    [theme.breakpoints.down("xs")]: {
+      marginRight: 4,
+      minWidth: 0,
+      maxWidth: "calc(100% - 36px)",
+    },
     height: "auto",
     display: "block",
     position: "relative",
@@ -162,6 +175,11 @@ const useStyles = makeStyles((theme) => ({
     display: "block",
     whiteSpace: "pre-wrap",
     overflow: "hidden",
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+    [theme.breakpoints.down("xs")]: {
+      maxWidth: "100%",
+    },
     "& a": {
       color: (theme.palette?.type || theme.mode) === 'dark' ? "#21c063" : "#027eb5",
       textDecoration: "underline",
@@ -180,6 +198,14 @@ const useStyles = makeStyles((theme) => ({
     marginTop: 2,
     minWidth: 100,
     maxWidth: 600,
+    boxSizing: "border-box",
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+    [theme.breakpoints.down("xs")]: {
+      marginLeft: 4,
+      minWidth: 0,
+      maxWidth: "88%",
+    },
     height: "auto",
     display: "block",
     position: "relative",
@@ -223,6 +249,11 @@ const useStyles = makeStyles((theme) => ({
     maxWidth: 300,
     height: "auto",
     whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+    [theme.breakpoints.down("xs")]: {
+      maxWidth: "100%",
+    },
     "& a": {
       color: (theme.palette?.type || theme.mode) === 'dark' ? "#21c063" : "#027eb5",
       textDecoration: "underline",
@@ -251,31 +282,47 @@ const useStyles = makeStyles((theme) => ({
     fontWeight: 500,
   },
   textContentItem: {
-    overflowWrap: "break-word",
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
     padding: "3px 80px 6px 6px",
+    [theme.breakpoints.down("xs")]: {
+      padding: "3px 56px 6px 6px",
+    },
     "& a": {
       color: (theme.palette?.type || theme.mode) === 'dark' ? "#21c063" : "#027eb5",
       textDecoration: "underline",
+      overflowWrap: "anywhere",
+      wordBreak: "break-word",
       "&:hover": {
         color: (theme.palette?.type || theme.mode) === 'dark' ? "#25d366" : "#015b82",
       },
     },
   },
   textContentItemEdited: {
-    overflowWrap: "break-word",
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
     padding: "3px 120px 6px 6px",
+    [theme.breakpoints.down("xs")]: {
+      padding: "3px 84px 6px 6px",
+    },
     borderLeft: "3px solid #6bcbef",
     "& a": {
       color: (theme.palette?.type || theme.mode) === 'dark' ? "#21c063" : "#027eb5",
       textDecoration: "underline",
+      overflowWrap: "anywhere",
+      wordBreak: "break-word",
       "&:hover": {
         color: (theme.palette?.type || theme.mode) === 'dark' ? "#25d366" : "#015b82",
       },
     },
   },
   textContentItemDeleted: {
-    overflowWrap: "break-word",
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
     padding: "3px 80px 6px 6px",
+    [theme.breakpoints.down("xs")]: {
+      padding: "3px 56px 6px 6px",
+    },
   },
   forwardMessage: {
     fontSize: 12,
@@ -290,7 +337,14 @@ const useStyles = makeStyles((theme) => ({
   messageMedia: {
     objectFit: "cover",
     width: 250,
+    maxWidth: "100%",
     height: 200,
+    [theme.breakpoints.down("xs")]: {
+      width: "100%",
+      maxWidth: 250,
+      height: "auto",
+      maxHeight: 240,
+    },
     borderTopLeftRadius: 8,
     borderTopRightRadius: 8,
     borderBottomLeftRadius: 8,
@@ -1478,8 +1532,8 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
               {renderDailyTimestamps(message, index)}
               {renderMessageDivider(message, index)}
               {renderNumberTicket(message, index)}
-              <div style={{ alignItems: "flex-end", display: "inline-flex", marginBottom: "6px", position: "relative" }}>
-                <div style={{ margin: "0 8px 0 0", width: 28, height: 28 }}>
+              <div style={{ alignItems: "flex-end", display: "inline-flex", marginBottom: "6px", position: "relative", maxWidth: "100%", minWidth: 0 }}>
+                <div style={{ margin: "0 8px 0 0", width: 28, height: 28, flexShrink: 0 }}>
                   {message.contact?.profilePicUrl ? (
                     <img
                       style={{ borderRadius: "50%", height: "28px", width: "28px", objectFit: "cover" }}

@@ -57,10 +57,12 @@ const drawerWidth = 320;
 const useStyles = makeStyles(theme => ({
 	drawer: {
 		width: drawerWidth,
+		maxWidth: "100vw",
 		flexShrink: 0,
 	},
 	drawerPaper: {
 		width: drawerWidth,
+		maxWidth: "100vw",
 		display: "flex",
 		borderTop: "1px solid rgba(0, 0, 0, 0.12)",
 		borderRight: "1px solid rgba(0, 0, 0, 0.12)",
