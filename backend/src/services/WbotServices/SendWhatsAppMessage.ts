@@ -13,6 +13,7 @@ import CreateMessageService from "../MessageServices/CreateMessageService";
 import { getIO } from "../../libs/socket";
 import { getDestinationJid } from "../../helpers/ResolveLidHelper";
 import { buildCleanQuotedMessage } from "../../helpers/BuildQuotedMessage";
+import updateTicketLastMessageSafe from "../../helpers/UpdateTicketLastMessageSafe";
 
 interface Request {
   body: string;
@@ -29,7 +30,10 @@ const createPendingMessage = async (
 ): Promise<string> => {
   const pendingId = `pending_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   try {
-    await ticket.update({ lastMessage: formattedText });
+    await updateTicketLastMessageSafe({
+      ticket,
+      lastMessage: formattedText
+    });
     await CreateMessageService({
       messageData: {
         id: pendingId,

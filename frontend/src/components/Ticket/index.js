@@ -426,7 +426,11 @@ const Ticket = ({ onBack, onHeaderExpandedChange } = {}) => {
       }
 
       if (data.action === "delete" && (data.ticketId === currentTicket?.id || String(data.ticketId) === String(currentTicket?.id))) {
-        history.push("/tickets");
+        if (data.mergedIntoTicketUuid) {
+          history.push(`/tickets/${data.mergedIntoTicketUuid}`);
+        } else {
+          history.push("/tickets");
+        }
       }
     };
 

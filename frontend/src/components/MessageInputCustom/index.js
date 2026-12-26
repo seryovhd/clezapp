@@ -1415,75 +1415,114 @@ const MessageInputCustom = (props) => {
       return;
     }
 
-    setLoading(true);
-
-    const formData = new FormData();
-    formData.append("fromMe", true);
+    const targetTicketId = ticketId;
+    const autoCloseMinutes = pendingAutoCloseRef.current;
+    pendingAutoCloseRef.current = null;
 
     const captionText = signMessage
       ? `*${user?.name}:*\n${inputMessage.trim()}`
       : inputMessage.trim();
 
-    // Procesamiento de archivos con compresión para imágenes
-    for (const media of medias) {
-      if (!media) continue;
+    const validMedias = medias.filter(Boolean);
+    const baseTime = Date.now();
+    const tempItems = validMedias.map((media, idx) => {
+      const mimeMain = (media?.type || "").split("/")[0];
+      const mediaType =
+        mimeMain === "image"
+          ? "image"
+          : mimeMain === "video"
+          ? "video"
+          : mimeMain === "audio"
+          ? "audio"
+          : "document";
+      const tempId = `optimistic_media_${baseTime}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
+      const localUrl = typeof URL !== "undefined" && URL.createObjectURL ? URL.createObjectURL(media) : "";
+      window.dispatchEvent(
+        new CustomEvent("clezapp:optimistic-message", {
+          detail: {
+            ticketId: targetTicketId,
+            ticketUuid,
+            message: {
+              id: tempId,
+              ticketId: Number(targetTicketId) || targetTicketId,
+              body: captionText || media.name || "",
+              fromMe: true,
+              ack: 0,
+              read: true,
+              mediaType,
+              mediaUrl: localUrl,
+              fileName: media.name || "archivo",
+              uploadProgress: 5,
+              quotedMsg: replyingMessage || null,
+              createdAt: new Date(baseTime + idx).toISOString(),
+              isOptimistic: true,
+            },
+          },
+        })
+      );
+      return { tempId, media };
+    });
 
-      const isImage = media?.type?.split("/")[0] === "image";
+    // Liberar el input al instante (estilo WhatsApp Web) mientras sube en segundo plano
+    setMedias([]);
+    setInputMessage("");
+    clearTicketDraft(targetTicketId, ticketUuid);
+    setPercentLoading(0);
+    setReplyingMessage(null);
+    setLoading(false);
 
-      if (isImage) {
-        try {
-          const compressed = await new Promise((resolve, reject) => {
-            new Compressor(media, {
-              quality: 0.7,
-              success: resolve,
-              error: reject,
-            });
+    const formData = new FormData();
+    formData.append("fromMe", true);
+
+    const processedFiles = await Promise.all(
+      validMedias.map((media) => {
+        const isImage = media?.type?.split("/")[0] === "image";
+        if (!isImage) return Promise.resolve(media);
+        return new Promise((resolve) => {
+          new Compressor(media, {
+            quality: 0.7,
+            success: resolve,
+            error: () => resolve(media),
           });
-          formData.append("medias", compressed);
-          formData.append("body", captionText || "");
-        } catch (err) {
-          console.error("Error al comprimir imagen:", err.message);
-          formData.append("medias", media);
-          formData.append("body", captionText || "");
-        }
-      } else {
-        formData.append("medias", media);
-        formData.append("body", captionText || "");
-      }
+        });
+      })
+    );
+
+    for (const fileItem of processedFiles) {
+      formData.append("medias", fileItem);
+      formData.append("body", captionText || "");
     }
 
-    // Envío del archivo al endpoint adecuado
-    const targetTicketId = ticketId;
-    const autoCloseMinutes = pendingAutoCloseRef.current;
-    pendingAutoCloseRef.current = null;
+    const tempIds = tempItems.map((i) => i.tempId);
 
     try {
+      const activeChannelType = await resolveChannelType();
       const endpoint =
-        channelType && !["whatsapp", "baileys", "evolution", "whatsapp_business", "facebook_messenger"].includes(channelType.toLowerCase())
+        activeChannelType && !["whatsapp", "baileys", "evolution", "whatsapp_business", "facebook_messenger"].includes(activeChannelType.toLowerCase())
           ? `/hub-message/${targetTicketId}`
           : `/messages/${targetTicketId}`;
 
       await api.post(endpoint, formData, {
         onUploadProgress: (event) => {
-          const progress = Math.round((event.loaded * 100) / event.total);
-          setPercentLoading(progress);
+          if (!event.total) return;
+          const progress = Math.min(99, Math.round((event.loaded * 100) / event.total));
+          window.dispatchEvent(
+            new CustomEvent("clezapp:optimistic-progress", {
+              detail: { tempIds, progress },
+            })
+          );
         },
       });
 
       if (autoCloseMinutes) {
         scheduleQuickAutoClose(autoCloseMinutes, targetTicketId);
       }
-
-      setLoading(false);
-      setMedias([]);
-      setInputMessage("");
-      clearTicketDraft(ticketId, ticketUuid);
-      setPercentLoading(0);
-      setReplyingMessage(null);
     } catch (err) {
-      console.error("Hubo un problema al subir la imagen.", err);
+      for (const tempId of tempIds) {
+        window.dispatchEvent(new CustomEvent("clezapp:optimistic-message-fail", { detail: { tempId } }));
+      }
+      console.error("Hubo un problema al subir el archivo.", err);
       toastError(err);
-      setLoading(false);
     }
   };
 

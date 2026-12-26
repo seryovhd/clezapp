@@ -17,6 +17,7 @@ import EvolutionApiService from "../EvolutionApiServices/EvolutionApiService";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { getDestinationJid } from "../../helpers/ResolveLidHelper";
 import { buildCleanQuotedMessage } from "../../helpers/BuildQuotedMessage";
+import updateTicketLastMessageSafe from "../../helpers/UpdateTicketLastMessageSafe";
 
 interface Request {
   media: Express.Multer.File;
@@ -276,9 +277,13 @@ const SendWhatsAppMedia = async ({
         : (body && formatBody(body, ticket.contact)
             ? (mediaType === "image" ? `📷 ${formatBody(body, ticket.contact)}` : mediaType === "video" ? `📹 ${formatBody(body, ticket.contact)}` : formatBody(body, ticket.contact))
             : (mediaType === "image" ? "📷 Imagen" : mediaType === "video" ? "📹 Video" : mediaType === "audio" ? "🎵 Audio" : "📄 Archivo")));
-      await ticket.update({ lastMessage: evoLastMsg });
 
       const messageId = sentRes?.key?.id || sentRes?.id || `evo_media_${Date.now()}`;
+      await updateTicketLastMessageSafe({
+        ticket,
+        lastMessage: evoLastMsg,
+        messageId
+      });
       try {
         await CreateMessageService({
           messageData: {
@@ -467,23 +472,20 @@ const SendWhatsAppMedia = async ({
     }
 
     let sentMessage: WAMessage;
+    const sendMediaWithTimeout = (quotedOpts?: any): Promise<WAMessage> =>
+      Promise.race([
+        wbot.sendMessage(finalJid, { ...options }, quotedOpts),
+        new Promise<WAMessage>((_, reject) =>
+          setTimeout(() => reject(new Error("ERR_SEND_MEDIA_TIMEOUT")), 60000)
+        )
+      ]);
+
     try {
-      sentMessage = await wbot.sendMessage(
-        finalJid,
-        {
-          ...options
-        },
-        quotedOptions
-      );
+      sentMessage = await sendMediaWithTimeout(quotedOptions);
     } catch (sendMediaErr: any) {
       if (quotedOptions) {
         console.warn(`[SendWhatsAppMedia] Falló envío de media con cita (${sendMediaErr?.message}), reintentando sin cita...`);
-        sentMessage = await wbot.sendMessage(
-          finalJid,
-          {
-            ...options
-          }
-        );
+        sentMessage = await sendMediaWithTimeout(undefined);
       } else {
         throw sendMediaErr;
       }
@@ -504,12 +506,17 @@ const SendWhatsAppMedia = async ({
       : (bodyMessage && bodyMessage.trim()
           ? (detectedMediaType === "image" ? `📷 ${bodyMessage.trim()}` : detectedMediaType === "video" ? `📹 ${bodyMessage.trim()}` : bodyMessage.trim())
           : (detectedMediaType === "image" ? "📷 Imagen" : detectedMediaType === "video" ? "📹 Video" : detectedMediaType === "audio" ? "🎵 Audio" : "📄 Archivo")));
-    await ticket.update({ lastMessage: baileysLastMsg });
+    const baileysMessageId = sentMessage?.key?.id || `media_${Date.now()}`;
+    await updateTicketLastMessageSafe({
+      ticket,
+      lastMessage: baileysLastMsg,
+      messageId: baileysMessageId
+    });
 
     try {
       await CreateMessageService({
         messageData: {
-          id: sentMessage?.key?.id || `media_${Date.now()}`,
+          id: baileysMessageId,
           ticketId: ticket.id,
           contactId: undefined,
           body: isSticker ? "sticker" : (isFileText ? "" : (bodyMessage || "")),

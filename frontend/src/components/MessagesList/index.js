@@ -624,14 +624,20 @@ const reducer = (state, action) => {
       idx = list.findIndex((m) => m.id === incoming.id);
     }
     if (idx === -1 && incoming.fromMe && !incoming.isOptimistic) {
-      idx = list.findIndex(
-        (m) =>
-          (m.isOptimistic || String(m.id || "").startsWith("pending_")) &&
-          String(m.body || "").trim() === String(incoming.body || "").trim()
-      );
+      idx = list.findIndex((m) => {
+        const isPending = m.isOptimistic || String(m.id || "").startsWith("pending_");
+        if (!isPending) return false;
+        if (m.mediaType && m.mediaType !== "chat" && incoming.mediaType === m.mediaType) {
+          return true;
+        }
+        return String(m.body || "").trim() === String(incoming.body || "").trim();
+      });
     }
     if (idx !== -1) {
       const prevMsg = list[idx];
+      if (prevMsg.mediaUrl && String(prevMsg.mediaUrl).startsWith("blob:") && incoming.mediaUrl !== prevMsg.mediaUrl) {
+        try { URL.revokeObjectURL(prevMsg.mediaUrl); } catch (e) {}
+      }
       const updated = [...list];
       updated[idx] = { ...incoming, _renderKey: prevMsg._renderKey || prevMsg.id };
       return sortMessages(updated);
@@ -659,8 +665,19 @@ const reducer = (state, action) => {
     return upsertMessageInState(state, nextMessage, oldId);
   }
 
+  if (action.type === "UPDATE_OPTIMISTIC_PROGRESS") {
+    const { tempIds, progress } = action.payload || {};
+    if (!Array.isArray(tempIds) || tempIds.length === 0) return state;
+    const setIds = new Set(tempIds);
+    return state.map((m) => (setIds.has(m.id) ? { ...m, uploadProgress: progress } : m));
+  }
+
   if (action.type === "REMOVE_OPTIMISTIC_MESSAGE" || action.type === "REMOVE_MESSAGE") {
     const targetId = action.payload;
+    const target = state.find((m) => m.id === targetId);
+    if (target?.mediaUrl && String(target.mediaUrl).startsWith("blob:")) {
+      try { URL.revokeObjectURL(target.mediaUrl); } catch (e) {}
+    }
     return state.filter((m) => m.id !== targetId);
   }
 
@@ -1171,13 +1188,22 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
       }
     };
 
+    const onOptimisticProgress = (ev) => {
+      const detail = ev?.detail;
+      if (detail?.tempIds) {
+        dispatch({ type: "UPDATE_OPTIMISTIC_PROGRESS", payload: detail });
+      }
+    };
+
     window.addEventListener("clezapp:optimistic-message", onOptimisticMessage);
     window.addEventListener("clezapp:optimistic-message-fail", onOptimisticFail);
+    window.addEventListener("clezapp:optimistic-progress", onOptimisticProgress);
 
     return () => {
       if (liveReadTimer) clearTimeout(liveReadTimer);
       window.removeEventListener("clezapp:optimistic-message", onOptimisticMessage);
       window.removeEventListener("clezapp:optimistic-message-fail", onOptimisticFail);
+      window.removeEventListener("clezapp:optimistic-progress", onOptimisticProgress);
       socket.off("ready", onReady);
       socket.off("reconnect", syncLatestMessages);
       socket.off(`company-${companyId}-appMessage`, onAppMessage);
@@ -1274,6 +1300,64 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
   };
 
   const checkMessageMedia = (message) => {
+    if (message.isOptimistic && message.mediaUrl) {
+      const pct = Number(message.uploadProgress || 0);
+      return (
+        <div style={{ position: "relative", display: "inline-block", maxWidth: "100%" }}>
+          {message.mediaType === "image" ? (
+            <img
+              src={message.mediaUrl}
+              alt={message.fileName || "imagen"}
+              style={{ maxWidth: 260, width: "100%", maxHeight: 220, borderRadius: 8, objectFit: "cover", display: "block", opacity: 0.75 }}
+            />
+          ) : message.mediaType === "video" ? (
+            <video
+              src={message.mediaUrl}
+              style={{ maxWidth: 260, width: "100%", maxHeight: 220, borderRadius: 8, display: "block", opacity: 0.75 }}
+            />
+          ) : message.mediaType === "audio" ? (
+            <audio controls src={message.mediaUrl} style={{ maxWidth: 240, opacity: 0.75 }} />
+          ) : (
+            <div style={{ padding: "8px 12px", background: "rgba(0,0,0,0.06)", borderRadius: 8, fontSize: "0.85rem" }}>
+              📄 {message.fileName || "Subiendo archivo..."}
+            </div>
+          )}
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              pointerEvents: "none",
+            }}
+          >
+            <div
+              style={{
+                background: "rgba(0,0,0,0.6)",
+                color: "#fff",
+                borderRadius: "50%",
+                width: 44,
+                height: 44,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: "0.72rem",
+                fontWeight: 600,
+              }}
+            >
+              <CircularProgress
+                variant={pct > 0 && pct < 100 ? "determinate" : "indeterminate"}
+                value={pct}
+                size={36}
+                style={{ color: "#25d366", position: "absolute" }}
+              />
+              <span>{pct > 0 ? `${pct}%` : "..."}</span>
+            </div>
+          </div>
+        </div>
+      );
+    }
     if (message.mediaType === "locationMessage" && message.body.split('|').length >= 2) {
       let locationParts = message.body.split('|')
       let imageLocation = locationParts[0]

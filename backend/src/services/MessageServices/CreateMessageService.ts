@@ -1,3 +1,4 @@
+import { Op } from "sequelize";
 import { getIO } from "../../libs/socket";
 import Message from "../../models/Message";
 import Ticket from "../../models/Ticket";
@@ -80,12 +81,28 @@ const CreateMessageService = async ({
 
   if (!messageData.isPrivate) {
     const msgDate = message.createdAt || new Date();
-    await Ticket.update(
-      { lastMessageAt: msgDate },
-      { where: { id: message.ticketId } }
+    const [updatedRows] = await Ticket.update(
+      {
+        lastMessageAt: msgDate,
+        ...(message.mediaType === "chat" && message.body
+          ? { lastMessage: message.body }
+          : {})
+      },
+      {
+        where: {
+          id: message.ticketId,
+          [Op.or]: [
+            { lastMessageAt: null },
+            { lastMessageAt: { [Op.lte]: msgDate } }
+          ]
+        }
+      }
     );
-    if (message.ticket) {
+    if (message.ticket && updatedRows > 0) {
       message.ticket.lastMessageAt = msgDate;
+      if (message.mediaType === "chat" && message.body) {
+        message.ticket.lastMessage = message.body;
+      }
     }
   }
 

@@ -33,6 +33,7 @@ import ShowWhatsAppService from "../WhatsappService/ShowWhatsAppService";
 import UpdateTicketService from "../TicketServices/UpdateTicketService";
 import formatBody from "../../helpers/Mustache";
 import { resolveLidToPhone } from "../../helpers/ResolveLidHelper";
+import updateTicketLastMessageSafe from "../../helpers/UpdateTicketLastMessageSafe";
 import { IdentityResolverService } from "../IdentityServices/IdentityResolverService";
 import { Store } from "../../libs/store";
 import TicketTraking from "../../models/TicketTraking";
@@ -1373,8 +1374,15 @@ export const verifyMediaMessage = async (
     ticketTrakingId: ticketTraking?.id,
   };
 
-  await ticket.update({
-    lastMessage: mediaLabel
+  const msgTimestamp = msg.messageTimestamp
+    ? new Date(Number(msg.messageTimestamp) * 1000)
+    : undefined;
+
+  await updateTicketLastMessageSafe({
+    ticket,
+    lastMessage: mediaLabel,
+    messageId: msg.key.id || undefined,
+    messageDate: msgTimestamp
   });
 
   const newMessage = await CreateMessageService({
@@ -1448,8 +1456,15 @@ export const verifyMessage = async (
     isEdited: isEdited
   };
 
-  await ticket.update({
-    lastMessage: body
+  const msgTimestamp = msg.messageTimestamp
+    ? new Date(Number(msg.messageTimestamp) * 1000)
+    : undefined;
+
+  await updateTicketLastMessageSafe({
+    ticket,
+    lastMessage: body,
+    messageId: msg.key.id || undefined,
+    messageDate: msgTimestamp
   });
 
   await CreateMessageService({ messageData, companyId: ticket.companyId });
@@ -2812,7 +2827,11 @@ const handleMessage = async (
           });
 
           if (ticket) {
-            await ticket.update({ lastMessage: editedContent });
+            await updateTicketLastMessageSafe({
+              ticket,
+              lastMessage: editedContent,
+              messageId: targetMsg.id
+            });
 
             const io = getIO();
             let emitTarget = io.to(String(targetMsg.ticketId))
@@ -2899,7 +2918,11 @@ const handleMessage = async (
         });
 
         if (ticket) {
-          await ticket.update({ lastMessage: editedContent });
+          await updateTicketLastMessageSafe({
+            ticket,
+            lastMessage: editedContent,
+            messageId: targetMsg.id
+          });
 
           const io = getIO();
           let emitTarget = io.to(String(targetMsg.ticketId))
@@ -4507,7 +4530,11 @@ const wbotMessageListener = async (
                 });
 
                 if (ticket) {
-                  await ticket.update({ lastMessage: editedContent });
+                  await updateTicketLastMessageSafe({
+                    ticket,
+                    lastMessage: editedContent,
+                    messageId: targetMsg.id
+                  });
 
                   const io = getIO();
                   let emitTarget = io.to(String(targetMsg.ticketId))

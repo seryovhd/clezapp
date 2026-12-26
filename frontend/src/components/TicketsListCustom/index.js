@@ -560,6 +560,18 @@ const TicketsListCustom = (props) => {
     socket.on(`company-${companyId}-appMessage`, handleSocketEvent);
 
     const handleContactEvent = (data) => {
+      if (data?.action === "delete" && data?.contactId) {
+        unstable_batchedUpdates(() => {
+          setTicketsList((prev) =>
+            prev.filter(
+              (t) =>
+                t.contactId !== +data.contactId &&
+                t.contact?.id !== +data.contactId
+            )
+          );
+        });
+        return;
+      }
       if (data?.action === "update" && data?.contact) {
         unstable_batchedUpdates(() => {
           setTicketsList((prev) =>

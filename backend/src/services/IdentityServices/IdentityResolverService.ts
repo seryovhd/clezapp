@@ -10,6 +10,7 @@ import TicketTag from "../../models/TicketTag";
 import TicketTraking from "../../models/TicketTraking";
 import UserRating from "../../models/UserRating";
 import { getIO } from "../../libs/socket";
+import ShowTicketService from "../TicketServices/ShowTicketService";
 import { logger } from "../../utils/logger";
 import { Op, QueryTypes } from "sequelize";
 import sequelize from "../../database";
@@ -467,16 +468,38 @@ export class IdentityResolverService {
 
           try {
             const io = getIO();
-            io.to(`company-${companyId}-${lTicket.status}`)
-              .to(lTicket.id.toString())
-              .emit(`company-${companyId}-ticket`, {
-                action: "delete",
-                ticketId: lTicket.id
-              });
+            const deleteRoom = io
+              .to(`company-${companyId}-mainchannel`)
+              .to(`company-${companyId}-${lTicket.status}`)
+              .to(lTicket.id.toString());
+            if (lTicket.queueId) {
+              deleteRoom.to(`queue-${lTicket.queueId}-${lTicket.status}`);
+            }
+            deleteRoom.emit(`company-${companyId}-ticket`, {
+              action: "delete",
+              ticketId: lTicket.id,
+              mergedIntoTicketUuid: realTicket.uuid,
+              mergedIntoTicketId: realTicket.id
+            });
             await lTicket.destroy();
           } catch (eTicketDestroy) {
             logger.warn("Error destruyendo ticket temporal fusionado:", eTicketDestroy);
           }
+        }
+        try {
+          const fullRealTicket = await ShowTicketService(realTicket.id, companyId);
+          if (fullRealTicket) {
+            const io = getIO();
+            io.to(`company-${companyId}-mainchannel`)
+              .to(`company-${companyId}-${fullRealTicket.status}`)
+              .to(fullRealTicket.id.toString())
+              .emit(`company-${companyId}-ticket`, {
+                action: "update",
+                ticket: fullRealTicket
+              });
+          }
+        } catch (eEmitReal) {
+          logger.warn("Error emitiendo actualización de ticket real fusionado:", eEmitReal);
         }
       } else {
         // Si el real no tenía ticket, traspasar el ticket de LID al real
@@ -492,6 +515,23 @@ export class IdentityResolverService {
           { contactId: realContact.id },
           { where: { contactId: lidContact.id, companyId } }
         );
+        for (const lTicket of lidTickets) {
+          try {
+            const fullTransferredTicket = await ShowTicketService(lTicket.id, companyId);
+            if (fullTransferredTicket) {
+              const io = getIO();
+              io.to(`company-${companyId}-mainchannel`)
+                .to(`company-${companyId}-${fullTransferredTicket.status}`)
+                .to(fullTransferredTicket.id.toString())
+                .emit(`company-${companyId}-ticket`, {
+                  action: "update",
+                  ticket: fullTransferredTicket
+                });
+            }
+          } catch (eEmitTransfer) {
+            logger.warn("Error emitiendo ticket traspasado:", eEmitTransfer);
+          }
+        }
       }
 
       // Persistir también en LidMappings para futuras resoluciones instantáneas

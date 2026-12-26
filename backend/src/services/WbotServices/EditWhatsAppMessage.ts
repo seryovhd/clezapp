@@ -5,6 +5,7 @@ import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
 import EvolutionApiService from "../EvolutionApiServices/EvolutionApiService";
 import { logger } from "../../utils/logger";
+import updateTicketLastMessageSafe from "../../helpers/UpdateTicketLastMessageSafe";
 
 interface Request {
   messageId: string;
@@ -65,7 +66,11 @@ const EditWhatsAppMessage = async ({
     }
 
     await message.update({ body, isEdited: true });
-    await ticket.update({ lastMessage: body });
+    await updateTicketLastMessageSafe({
+      ticket,
+      lastMessage: body,
+      messageId: message.id
+    });
     return { ticket: message.ticket, message };
   }
 
@@ -109,7 +114,11 @@ const EditWhatsAppMessage = async ({
   }
 
   await message.update({ body, isEdited: true });
-  await ticket.update({ lastMessage: body });
+  await updateTicketLastMessageSafe({
+    ticket,
+    lastMessage: body,
+    messageId: message.id
+  });
 
   await message.reload({
     include: [
