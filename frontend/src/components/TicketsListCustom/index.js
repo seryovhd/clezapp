@@ -451,14 +451,16 @@ const TicketsListCustom = (props) => {
             }
 
             // Determinar el último mensaje fresco y fecha
-            const isMedia = Boolean(data.message?.mediaType || data.message?.mediaUrl);
+            const msgMediaType = (data.message?.mediaType || "").toLowerCase();
+            const isTextMediaType = !msgMediaType || ["chat", "conversation", "extendedtextmessage"].includes(msgMediaType);
+            const isMedia = Boolean(data.message?.mediaUrl) || !isTextMediaType;
             const rawBody = (data.message?.body || "").trim();
             const isGenericBody = !rawBody || rawBody === "-" || rawBody === "sticker";
 
             let freshLastMessage = ticket.lastMessage;
 
             if (isMedia) {
-              const mt = (data.message.mediaType || "").toLowerCase();
+              const mt = msgMediaType;
               const isSticker = mt === "sticker" || (data.message?.mediaUrl && data.message.mediaUrl.toLowerCase().includes(".webp"));
               if (isSticker) {
                 freshLastMessage = "💟 Sticker";
@@ -479,6 +481,19 @@ const TicketsListCustom = (props) => {
               const currentItem = prev[existsIndex];
               const updated = [...prev];
 
+              const currentLatestMs = new Date(
+                currentItem.lastMessageAt || currentItem.updatedAt || currentItem.createdAt || 0
+              ).getTime();
+              const incomingMs = data.message?.createdAt
+                ? new Date(data.message.createdAt).getTime()
+                : new Date(ticket.lastMessageAt || ticket.updatedAt || 0).getTime();
+              const isOlderMessage =
+                Boolean(data.message) &&
+                Number.isFinite(currentLatestMs) &&
+                Number.isFinite(incomingMs) &&
+                incomingMs > 0 &&
+                incomingMs < currentLatestMs;
+
               let newUnread = ticket.unreadMessages !== undefined ? ticket.unreadMessages : (currentItem.unreadMessages || 0);
               if (data.message && !data.message.fromMe && !data.message.read) {
                 newUnread = (currentItem.unreadMessages || 0) + 1;
@@ -487,8 +502,13 @@ const TicketsListCustom = (props) => {
               const updatedTicket = {
                 ...currentItem,
                 ...ticket,
-                lastMessage: freshLastMessage !== undefined ? freshLastMessage : currentItem.lastMessage,
-                updatedAt: freshUpdatedAt,
+                lastMessage: isOlderMessage
+                  ? currentItem.lastMessage
+                  : (freshLastMessage !== undefined ? freshLastMessage : currentItem.lastMessage),
+                lastMessageAt: isOlderMessage
+                  ? currentItem.lastMessageAt
+                  : (data.message?.createdAt || ticket.lastMessageAt || currentItem.lastMessageAt),
+                updatedAt: isOlderMessage ? currentItem.updatedAt : freshUpdatedAt,
                 unreadMessages: newUnread
               };
 
