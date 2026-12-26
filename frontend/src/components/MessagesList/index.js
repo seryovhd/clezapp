@@ -632,7 +632,9 @@ const reducer = (state, action) => {
     let messageIndex = state.findIndex((m) => m.id === newMessage.id);
     if (messageIndex === -1 && newMessage.fromMe && !newMessage.isOptimistic) {
       messageIndex = state.findIndex(
-        (m) => m.isOptimistic && String(m.body || "").trim() === String(newMessage.body || "").trim()
+        (m) =>
+          (m.isOptimistic || String(m.id || "").startsWith("pending_")) &&
+          String(m.body || "").trim() === String(newMessage.body || "").trim()
       );
     }
 

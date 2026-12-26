@@ -10,6 +10,7 @@ import { Op } from "sequelize";
 import formatBody from "../../helpers/Mustache";
 import EvolutionApiService from "../EvolutionApiServices/EvolutionApiService";
 import CreateMessageService from "../MessageServices/CreateMessageService";
+import { getIO } from "../../libs/socket";
 import { getDestinationJid } from "../../helpers/ResolveLidHelper";
 import { buildCleanQuotedMessage } from "../../helpers/BuildQuotedMessage";
 
@@ -19,6 +20,125 @@ interface Request {
   quotedMsg?: Message;
   isForwarded?: boolean;
 }
+
+const createPendingMessage = async (
+  ticket: Ticket,
+  formattedText: string,
+  remoteJid: string,
+  quotedMsgId?: string
+): Promise<string> => {
+  const pendingId = `pending_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  try {
+    await ticket.update({ lastMessage: formattedText });
+    await CreateMessageService({
+      messageData: {
+        id: pendingId,
+        ticketId: ticket.id,
+        body: formattedText,
+        fromMe: true,
+        read: true,
+        mediaType: "chat",
+        ack: 0,
+        queueId: ticket.queueId,
+        remoteJid,
+        quotedMsgId
+      },
+      companyId: ticket.companyId
+    });
+  } catch (err) {
+    logger.warn("[SendWhatsAppMessage] No se pudo pre-guardar mensaje ack=0:", err);
+  }
+  return pendingId;
+};
+
+const emitDeletePending = (ticket: Ticket, pendingId: string): void => {
+  try {
+    const io = getIO();
+    io.to(String(ticket.id))
+      .to(`company-${ticket.companyId}-mainchannel`)
+      .emit(`company-${ticket.companyId}-appMessage`, {
+        action: "delete",
+        message: { id: pendingId, ticketId: ticket.id }
+      });
+  } catch (e) {}
+};
+
+const finalizePendingMessage = async (
+  pendingId: string,
+  realMessageId: string,
+  ticket: Ticket,
+  formattedText: string,
+  remoteJid: string,
+  quotedMsgId?: string,
+  dataJson?: string
+): Promise<void> => {
+  try {
+    const alreadyExists = await Message.findByPk(realMessageId);
+    if (alreadyExists) {
+      await Message.destroy({ where: { id: pendingId } });
+      emitDeletePending(ticket, pendingId);
+      return;
+    }
+
+    const [updatedCount] = await Message.update(
+      {
+        id: realMessageId,
+        ack: 1,
+        ...(dataJson ? { dataJson } : {})
+      },
+      { where: { id: pendingId } }
+    );
+
+    if (updatedCount > 0) {
+      emitDeletePending(ticket, pendingId);
+      const finalMsg = await Message.findByPk(realMessageId, {
+        include: [
+          "contact",
+          { model: Ticket, as: "ticket", include: ["contact", "queue"] },
+          { model: Message, as: "quotedMsg", include: ["contact"] }
+        ]
+      });
+      if (finalMsg) {
+        const io = getIO();
+        io.to(String(ticket.id))
+          .to(`company-${ticket.companyId}-mainchannel`)
+          .emit(`company-${ticket.companyId}-appMessage`, {
+            action: "create",
+            message: finalMsg,
+            ticket: finalMsg.ticket,
+            contact: finalMsg.ticket?.contact
+          });
+      }
+      return;
+    }
+
+    await CreateMessageService({
+      messageData: {
+        id: realMessageId,
+        ticketId: ticket.id,
+        body: formattedText,
+        fromMe: true,
+        read: true,
+        mediaType: "chat",
+        ack: 1,
+        queueId: ticket.queueId,
+        dataJson,
+        remoteJid,
+        quotedMsgId
+      },
+      companyId: ticket.companyId
+    });
+  } catch (err) {
+    logger.warn("[SendWhatsAppMessage] Error finalizando mensaje saliente en BD:", err);
+  }
+};
+
+const rollbackPendingMessage = async (pendingId: string, ticket: Ticket): Promise<void> => {
+  try {
+    await Message.destroy({ where: { id: pendingId } });
+    emitDeletePending(ticket, pendingId);
+  } catch (e) {}
+};
 
 const SendWhatsAppMessage = async ({
   body,
@@ -93,6 +213,9 @@ const SendWhatsAppMessage = async ({
         }
       }
 
+      const evoRemoteJid = destination.includes("@") ? destination : `${destination}@s.whatsapp.net`;
+      const pendingId = await createPendingMessage(ticket, formattedText, evoRemoteJid, quotedMsgIdToSave);
+
       let sentRes: any;
       try {
         sentRes = await EvolutionApiService.sendTextMessage(
@@ -107,37 +230,31 @@ const SendWhatsAppMessage = async ({
       } catch (evoSendErr: any) {
         if (quotedPayload || quotedMsgIdToSave) {
           logger.warn(`[Evolution] Falló envío con cita (${evoSendErr?.message}), reintentando sin cita para asegurar entrega...`);
-          sentRes = await EvolutionApiService.sendTextMessage(
-            ticket.whatsapp,
-            destination,
-            formattedText
-          );
+          try {
+            sentRes = await EvolutionApiService.sendTextMessage(
+              ticket.whatsapp,
+              destination,
+              formattedText
+            );
+          } catch (retryErr) {
+            await rollbackPendingMessage(pendingId, ticket);
+            throw retryErr;
+          }
         } else {
+          await rollbackPendingMessage(pendingId, ticket);
           throw evoSendErr;
         }
       }
 
       const messageId = sentRes?.key?.id || sentRes?.id || `evo_${Date.now()}`;
-      await ticket.update({ lastMessage: formattedText });
-      try {
-        await CreateMessageService({
-          messageData: {
-            id: messageId,
-            ticketId: ticket.id,
-            body: formattedText,
-            fromMe: true,
-            read: true,
-            mediaType: "chat",
-            ack: 1,
-            queueId: ticket.queueId,
-            remoteJid: destination.includes("@") ? destination : `${destination}@s.whatsapp.net`,
-            quotedMsgId: quotedMsgIdToSave
-          },
-          companyId: ticket.companyId
-        });
-      } catch (err) {
-        logger.warn("[Evolution] Error guardando mensaje saliente en BD:", err);
-      }
+      await finalizePendingMessage(
+        pendingId,
+        messageId,
+        ticket,
+        formattedText,
+        evoRemoteJid,
+        quotedMsgIdToSave
+      );
 
       logger.info(`[Evolution] Mensaje enviado al ticket ${ticket.id} - ${ticket.contact.number}`);
       return sentRes as any;
@@ -208,6 +325,8 @@ const SendWhatsAppMessage = async ({
     }
 
     const formattedText = formatBody(body, ticket.contact);
+    const pendingId = await createPendingMessage(ticket, formattedText, number, quotedMsgIdToSave);
+
     const messagePayload = {
       text: formattedText,
       contextInfo: {
@@ -228,40 +347,32 @@ const SendWhatsAppMessage = async ({
     try {
       sentMessage = await sendWithTimeout(options);
     } catch (sendErr: any) {
-      if (options) {
-        logger.warn(`[Baileys] Error enviando mensaje con cita al ticket ${ticket.id} (${sendErr?.message}), reintentando sin cita para asegurar entrega...`);
-        sentMessage = await sendWithTimeout(undefined);
-      } else {
-        logger.warn(`[Baileys] Error enviando mensaje al ticket ${ticket.id} (${sendErr?.message}), reintentando en 800ms...`);
-        await new Promise((r) => setTimeout(r, 800));
-        sentMessage = await sendWithTimeout(undefined);
+      try {
+        if (options) {
+          logger.warn(`[Baileys] Error enviando mensaje con cita al ticket ${ticket.id} (${sendErr?.message}), reintentando sin cita para asegurar entrega...`);
+          sentMessage = await sendWithTimeout(undefined);
+        } else {
+          logger.warn(`[Baileys] Error enviando mensaje al ticket ${ticket.id} (${sendErr?.message}), reintentando en 800ms...`);
+          await new Promise((r) => setTimeout(r, 800));
+          sentMessage = await sendWithTimeout(undefined);
+        }
+      } catch (finalSendErr) {
+        await rollbackPendingMessage(pendingId, ticket);
+        throw finalSendErr;
       }
     }
 
     const messageId = sentMessage?.key?.id || `wbot_${Date.now()}`;
 
-    await ticket.update({ lastMessage: formattedText });
-
-    try {
-      await CreateMessageService({
-        messageData: {
-          id: messageId,
-          ticketId: ticket.id,
-          body: formattedText,
-          fromMe: true,
-          read: true,
-          mediaType: "chat",
-          ack: 1,
-          queueId: ticket.queueId,
-          dataJson: JSON.stringify(sentMessage),
-          remoteJid: number,
-          quotedMsgId: quotedMsgIdToSave
-        },
-        companyId: ticket.companyId
-      });
-    } catch (saveErr) {
-      logger.warn("[Baileys] Error guardando mensaje saliente en BD:", saveErr);
-    }
+    await finalizePendingMessage(
+      pendingId,
+      messageId,
+      ticket,
+      formattedText,
+      number,
+      quotedMsgIdToSave,
+      JSON.stringify(sentMessage)
+    );
 
     const botResponse = sentMessage.message?.conversation ||
       sentMessage.message?.extendedTextMessage?.text ||
