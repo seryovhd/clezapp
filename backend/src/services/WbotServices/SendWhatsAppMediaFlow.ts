@@ -33,6 +33,7 @@ const processAudio = async (audio: string): Promise<string> => {
   return new Promise((resolve, reject) => {
     exec(
       `${ffmpegPath.path} -i ${audio} -vn -ab 128k -ar 44100 -f ipod ${outputAudio} -y`,
+      { timeout: 30000 },
       (error, _stdout, _stderr) => {
         if (error) reject(error);
         //fs.unlinkSync(audio);
@@ -47,6 +48,7 @@ const processAudioFile = async (audio: string): Promise<string> => {
   return new Promise((resolve, reject) => {
     exec(
       `${ffmpegPath.path} -i ${audio} -vn -ar 44100 -ac 2 -b:a 192k ${outputAudio}`,
+      { timeout: 30000 },
       (error, _stdout, _stderr) => {
         if (error) reject(error);
         //fs.unlinkSync(audio);

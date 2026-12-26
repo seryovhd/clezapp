@@ -11,6 +11,7 @@ import GetDefaultWhatsApp from "./helpers/GetDefaultWhatsApp";
 import GetWhatsappWbot from "./helpers/GetWhatsappWbot";
 import formatBody from "./helpers/Mustache";
 import { MessageData, SendMessage } from "./helpers/SendMessage";
+import cleanupOrphanTempFiles from "./helpers/CleanupTempFiles";
 import { getIO } from "./libs/socket";
 import { getWbot } from "./libs/wbot";
 import Campaign from "./models/Campaign";
@@ -1323,6 +1324,11 @@ handleAutoMergeConfirmedDuplicates();
 
 export async function startQueueProcess() {
   logger.info("🚀 INICIANDO PROCESAMIENTO DE FILAS");
+
+  cleanupOrphanTempFiles().catch(() => {});
+  setInterval(() => {
+    cleanupOrphanTempFiles().catch(() => {});
+  }, 6 * 60 * 60 * 1000);
 
   messageQueue.process("SendMessage", handleSendMessage);
 

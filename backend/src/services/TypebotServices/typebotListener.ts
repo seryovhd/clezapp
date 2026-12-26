@@ -305,6 +305,7 @@ const typebotListener = async ({
                 const converted = await new Promise<boolean>((resolve) => {
                     exec(
                         `"${ffmpegPath}" -i "${tempGif}" -movflags faststart -pix_fmt yuv420p -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" "${outMp4Path}" -y`,
+                        { timeout: 30000 },
                         (error) => {
                             if (error) {
                                 logger.warn(`[Typebot] No se pudo convertir GIF a MP4 con ffmpeg: ${error.message}`);
@@ -362,6 +363,7 @@ const typebotListener = async ({
                 const converted = await new Promise<boolean>((resolve) => {
                     exec(
                         `"${ffmpegPath}" -i "${tempAudio}" -vn -c:a libopus -b:a 128k "${outOggPath}" -y`,
+                        { timeout: 30000 },
                         (error) => {
                             if (error) {
                                 logger.warn(`[Typebot] Conversión a Opus falló: ${error.message}`);
@@ -416,6 +418,7 @@ const typebotListener = async ({
                     const converted = await new Promise<boolean>((resolve) => {
                         exec(
                             `"${ffmpegPath}" -i "${tempVid}" -c:v libx264 -preset fast -crf 23 -c:a aac -b:a 128k "${outMp4Path}" -y`,
+                            { timeout: 45000 },
                             (error) => {
                                 if (error) {
                                     logger.warn(`[Typebot] Conversión a MP4 falló: ${error.message}`);

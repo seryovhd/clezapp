@@ -1,11 +1,20 @@
 
-export default function makeOrderedDictionary<T>(idGetter: (item: T) => string) {
+export default function makeOrderedDictionary<T>(
+  idGetter: (item: T) => string,
+  maxSize?: number
+) {
   const dict = new Map<string, T>();
 
   return {
     upsert: (item: T, mode: 'append' | 'prepend' = 'append') => {
       const id = idGetter(item);
       dict.set(id, item);
+      if (maxSize && dict.size > maxSize) {
+        const oldestKey = dict.keys().next().value;
+        if (oldestKey !== undefined) {
+          dict.delete(oldestKey);
+        }
+      }
     },
     get: (id: string) => dict.get(id),
     delete: (id: string) => dict.delete(id),

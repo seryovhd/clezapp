@@ -72,12 +72,12 @@ export const handleMediaThumbnail = (
       ffmpegCmd = `"${ffmpegPath}" -y -i "${originalFilePath}" -frames:v 1 -vf "scale=280:-1" -q:v 55 "${thumbFilePath}"`;
     }
 
-    exec(ffmpegCmd, (err) => {
+    exec(ffmpegCmd, { timeout: 30000 }, (err) => {
       if (err) {
         // En caso de que el fotograma en 0.5s falle para videos ultra-cortos, intentar en 0s
         if (isVideo) {
           const fallbackCmd = `"${ffmpegPath}" -y -ss 00:00:00 -i "${originalFilePath}" -frames:v 1 -vf "scale=320:-1" -q:v 55 "${thumbFilePath}"`;
-          exec(fallbackCmd, (fbErr) => {
+          exec(fallbackCmd, { timeout: 30000 }, (fbErr) => {
             if (!fbErr && fs.existsSync(thumbFilePath)) {
               res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
               res.setHeader("Content-Type", "image/jpeg");

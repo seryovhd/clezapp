@@ -348,7 +348,12 @@ export const initWASocket = async (whatsapp: Whatsapp): Promise<Session> => {
         const { state, saveState, flushState } = await authState(whatsappUpdate);
 
         //const msgRetryCounterCache = new NodeCache();
-        const userDevicesCache: CacheStore = new NodeCache();
+        const userDevicesCache: CacheStore = new NodeCache({
+          stdTTL: 1800,
+          maxKeys: 2000,
+          checkperiod: 300,
+          useClones: false
+        });
 
         wsocket = makeWASocket({
           logger: loggerBaileys,

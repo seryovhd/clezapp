@@ -37,9 +37,14 @@ const processAudio = async (audio: string, companyId: string): Promise<string> =
   return new Promise((resolve, reject) => {
     exec(
       `${ffmpegPath} -i ${audio} -vn -c:a libopus -b:a 128k ${outputAudio} -y`,
+      { timeout: 30000 },
       (error, _stdout, _stderr) => {
-        if (error) reject(error);
-        fs.unlinkSync(audio);
+        if (error) {
+          return reject(error);
+        }
+        try {
+          if (fs.existsSync(audio)) fs.unlinkSync(audio);
+        } catch (e) {}
         resolve(outputAudio);
       }
     );
@@ -51,9 +56,14 @@ const processAudioFile = async (audio: string, companyId: string): Promise<strin
   return new Promise((resolve, reject) => {
     exec(
       `${ffmpegPath} -i ${audio} -vn -ar 44100 -ac 2 -b:a 192k ${outputAudio}`,
+      { timeout: 30000 },
       (error, _stdout, _stderr) => {
-        if (error) reject(error);
-        fs.unlinkSync(audio);
+        if (error) {
+          return reject(error);
+        }
+        try {
+          if (fs.existsSync(audio)) fs.unlinkSync(audio);
+        } catch (e) {}
         resolve(outputAudio);
       }
     );

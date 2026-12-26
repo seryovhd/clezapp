@@ -33,7 +33,8 @@ export type BaileysInMemoryStoreConfig = {
 	socket?: WASocket
 }
 
-const makeMessagesDictionary = () => makeOrderedDictionary(waMessageID)
+const MAX_MESSAGES_PER_CHAT = 50
+const makeMessagesDictionary = () => makeOrderedDictionary(waMessageID, MAX_MESSAGES_PER_CHAT)
 
 export default (config: BaileysInMemoryStoreConfig) => {
 	const socket = config.socket
