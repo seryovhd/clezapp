@@ -125,6 +125,8 @@ const useStyles = makeStyles((theme) => ({
     boxSizing: "border-box",
     overflowWrap: "anywhere",
     wordBreak: "break-word",
+    contentVisibility: "auto",
+    containIntrinsicSize: "auto 64px",
     [theme.breakpoints.down("xs")]: {
       marginRight: 4,
       minWidth: 0,
@@ -201,6 +203,8 @@ const useStyles = makeStyles((theme) => ({
     boxSizing: "border-box",
     overflowWrap: "anywhere",
     wordBreak: "break-word",
+    contentVisibility: "auto",
+    containIntrinsicSize: "auto 64px",
     [theme.breakpoints.down("xs")]: {
       marginLeft: 4,
       minWidth: 0,

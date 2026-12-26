@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext, useRef, useMemo } from "react";
+import React, { useState, useEffect, useContext, useRef, useMemo, useCallback } from "react";
 import { unstable_batchedUpdates } from "react-dom";
 import { useHistory, useParams } from "react-router-dom";
 import { makeStyles } from "@material-ui/core/styles";
@@ -682,12 +682,12 @@ const TicketsListCustom = (props) => {
 
   const selectedSet = useMemo(() => new Set(selectedTicketIds), [selectedTicketIds]);
 
-  const handleEnterSelectionMode = (initialId) => {
+  const handleEnterSelectionMode = useCallback((initialId) => {
     setSelectionMode(true);
     if (initialId) {
       setSelectedTicketIds((prev) => (prev.includes(initialId) ? prev : [...prev, initialId]));
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (!enableSelection) return;
@@ -701,11 +701,11 @@ const TicketsListCustom = (props) => {
     };
   }, [enableSelection, status]);
 
-  const handleToggleSelect = (id) => {
+  const handleToggleSelect = useCallback((id) => {
     setSelectedTicketIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
-  };
+  }, []);
 
   const handleExitSelectionMode = () => {
     setSelectionMode(false);

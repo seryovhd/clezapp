@@ -47,6 +47,50 @@ import ContactTag from "../ContactTag";
 import { AvatarWithPreview } from "../ProfilePicModal";
 import { recentMessagesCache, setTicketMessagesCache } from "../MessagesList";
 import { getTicketDraft, subscribeToDraftChanges } from "../../helpers/ticketDrafts";
+
+const ticketItemSubscribers = new Set();
+const settingsSubscribers = new Set();
+let sharedTickInterval = null;
+let sharedListenersBound = false;
+
+const notifySettingsSubscribers = () => {
+  settingsSubscribers.forEach((cb) => cb());
+};
+
+const subscribeTicketItemUpdates = (onTick, onSettings, enableTick) => {
+  settingsSubscribers.add(onSettings);
+  if (!sharedListenersBound) {
+    sharedListenersBound = true;
+    window.addEventListener("settings-update", notifySettingsSubscribers);
+    window.addEventListener("ticket-list-tags-toggle", notifySettingsSubscribers);
+    window.addEventListener("storage", notifySettingsSubscribers);
+  }
+  if (enableTick) {
+    ticketItemSubscribers.add(onTick);
+    if (!sharedTickInterval) {
+      sharedTickInterval = setInterval(() => {
+        ticketItemSubscribers.forEach((cb) => cb());
+      }, 30000);
+    }
+  }
+  return () => {
+    settingsSubscribers.delete(onSettings);
+    if (enableTick) {
+      ticketItemSubscribers.delete(onTick);
+      if (ticketItemSubscribers.size === 0 && sharedTickInterval) {
+        clearInterval(sharedTickInterval);
+        sharedTickInterval = null;
+      }
+    }
+    if (settingsSubscribers.size === 0 && sharedListenersBound) {
+      sharedListenersBound = false;
+      window.removeEventListener("settings-update", notifySettingsSubscribers);
+      window.removeEventListener("ticket-list-tags-toggle", notifySettingsSubscribers);
+      window.removeEventListener("storage", notifySettingsSubscribers);
+    }
+  };
+};
+
 const useStyles = makeStyles((theme) => ({
   ticket: {
     position: "relative",
@@ -511,23 +555,11 @@ const TicketListItemCustom = ({
       }
     };
 
-    window.addEventListener("settings-update", handleSettingsUpdate);
-    window.addEventListener("ticket-list-tags-toggle", handleSettingsUpdate);
-    window.addEventListener("storage", handleSettingsUpdate);
-
-    const interval =
+    return subscribeTicketItemUpdates(
+      () => setTimeTicker((t) => t + 1),
+      handleSettingsUpdate,
       ticket.status !== "closed"
-        ? setInterval(() => {
-            setTimeTicker((t) => t + 1);
-          }, 30000)
-        : null;
-
-    return () => {
-      window.removeEventListener("settings-update", handleSettingsUpdate);
-      window.removeEventListener("ticket-list-tags-toggle", handleSettingsUpdate);
-      window.removeEventListener("storage", handleSettingsUpdate);
-      if (interval) clearInterval(interval);
-    };
+    );
   }, [ticket.status]);
 
   const [openTicketMessageDialog, setOpenTicketMessageDialog] = useState(false);
