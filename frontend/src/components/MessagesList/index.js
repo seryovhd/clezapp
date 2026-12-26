@@ -748,6 +748,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
   const [selectedMessage, setSelectedMessage] = useState({});
   const [anchorEl, setAnchorEl] = useState(null);
   const [contextMenuPosition, setContextMenuPosition] = useState(null);
+  const touchGestureRef = useRef({ timer: null, startX: 0, startY: 0, swiped: false, longPressed: false });
   const messageOptionsMenuOpen = Boolean(anchorEl) || Boolean(contextMenuPosition);
   const currentTicketId = useRef(ticketId);
   const socketManager = useContext(SocketContext);
@@ -1299,6 +1300,53 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
     setContextMenuPosition(null);
   };
 
+  const clearTouchTimer = () => {
+    if (touchGestureRef.current.timer) {
+      clearTimeout(touchGestureRef.current.timer);
+      touchGestureRef.current.timer = null;
+    }
+  };
+
+  const handleMessageTouchStart = (e, message) => {
+    if (message?.isDeleted || showSelectMessageCheckbox) return;
+    const touch = e.touches && e.touches[0];
+    if (!touch) return;
+    clearTouchTimer();
+    const startX = touch.clientX;
+    const startY = touch.clientY;
+    touchGestureRef.current = {
+      timer: setTimeout(() => {
+        touchGestureRef.current.longPressed = true;
+        setAnchorEl(null);
+        setContextMenuPosition({ left: startX, top: startY });
+        setSelectedMessage(message);
+      }, 480),
+      startX,
+      startY,
+      swiped: false,
+      longPressed: false,
+    };
+  };
+
+  const handleMessageTouchMove = (e, message) => {
+    if (message?.isDeleted || showSelectMessageCheckbox) return;
+    const touch = e.touches && e.touches[0];
+    if (!touch) return;
+    const dx = touch.clientX - touchGestureRef.current.startX;
+    const dy = touch.clientY - touchGestureRef.current.startY;
+    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+      clearTouchTimer();
+    }
+    if (!touchGestureRef.current.swiped && !touchGestureRef.current.longPressed && dx > 55 && Math.abs(dy) < 35) {
+      touchGestureRef.current.swiped = true;
+      hanldeReplyMessage(e, message);
+    }
+  };
+
+  const handleMessageTouchEnd = () => {
+    clearTouchTimer();
+  };
+
   const checkMessageMedia = (message) => {
     if (message.isOptimistic && message.mediaUrl) {
       const pct = Number(message.uploadProgress || 0);
@@ -1701,6 +1749,10 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
                   title={message.queueId && message.queue?.name}
                   onDoubleClick={(e) => hanldeReplyMessage(e, message)}
                   onContextMenu={(e) => handleContextMessageMenu(e, message)}
+                  onTouchStart={(e) => handleMessageTouchStart(e, message)}
+                  onTouchMove={(e) => handleMessageTouchMove(e, message)}
+                  onTouchEnd={handleMessageTouchEnd}
+                  onTouchCancel={handleMessageTouchEnd}
                 >
                   {showSelectMessageCheckbox && (
                     <SelectMessageCheckbox
@@ -1842,6 +1894,10 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
                 style={isStickerMessage(message) ? { backgroundColor: "transparent", boxShadow: "none", padding: 0 } : undefined}
                 onDoubleClick={(e) => hanldeReplyMessage(e, message)}
                 onContextMenu={(e) => handleContextMessageMenu(e, message)}
+                onTouchStart={(e) => handleMessageTouchStart(e, message)}
+                onTouchMove={(e) => handleMessageTouchMove(e, message)}
+                onTouchEnd={handleMessageTouchEnd}
+                onTouchCancel={handleMessageTouchEnd}
               >
                 {message.isPrivate && <div className={classes.messagePrivateIndicator} />}
 

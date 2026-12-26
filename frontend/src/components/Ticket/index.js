@@ -254,7 +254,7 @@ const Ticket = ({ onBack, onHeaderExpandedChange } = {}) => {
   const history = useHistory();
   const classes = useStyles();
   const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down("xs"));
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const isDark = (theme.palette?.type || theme.mode) === 'dark';
 
   const { user } = useContext(AuthContext);
@@ -580,7 +580,7 @@ const Ticket = ({ onBack, onHeaderExpandedChange } = {}) => {
                 onClick={handleDrawerOpen}
                 title="Ver información del contacto"
               >
-                {isMobile && onBack && (
+                {onBack && (
                   <IconButton
                     size="small"
                     aria-label="Volver a chats"

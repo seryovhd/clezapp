@@ -72,6 +72,20 @@ const TicketAdvanced = (props) => {
         }
     }, [currentTicket]);
 
+    useEffect(() => {
+        if (option !== 0 || !ticketId) return undefined;
+        const handlePopState = () => {
+            setCurrentTicket({ id: null, code: null });
+            setOption(1);
+        };
+        window.history.pushState({ clezappMobileChat: true }, "");
+        window.addEventListener("popstate", handlePopState);
+        return () => {
+            window.removeEventListener("popstate", handlePopState);
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [option, ticketId]);
+
     // Definindo os logos para modo claro e escuro
     const logoLight = `${process.env.REACT_APP_BACKEND_URL}/public/logotipos/interno.png`;
     const logoDark = `${process.env.REACT_APP_BACKEND_URL}/public/logotipos/logo_w.png`;
@@ -88,7 +102,7 @@ const TicketAdvanced = (props) => {
             </div>
             <br />
             <Button onClick={() => setOption(1)} variant="contained" color="primary">
-                Selecionar Ticket
+                Seleccionar ticket
             </Button>
         </Box>
     };

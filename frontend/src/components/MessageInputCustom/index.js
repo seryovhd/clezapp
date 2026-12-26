@@ -64,6 +64,9 @@ const useStyles = makeStyles((theme) => ({
     padding: "7px",
     alignItems: "center",
     position: "relative",
+    [theme.breakpoints.down("sm")]: {
+      paddingBottom: "calc(7px + env(safe-area-inset-bottom, 0px))",
+    },
   },
   messageInputWrapper: {
     flex: 1,
@@ -81,6 +84,9 @@ const useStyles = makeStyles((theme) => ({
     border: "none",
     fontSize: "0.9rem",
     lineHeight: "1.5",
+    [theme.breakpoints.down("sm")]: {
+      fontSize: "16px",
+    },
   },
   sendMessageIcons: {
     color: "grey",

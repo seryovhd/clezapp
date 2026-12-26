@@ -61,7 +61,7 @@ const useStyles = makeStyles((theme) => ({
 const TicketInfo = ({ contact, ticket, onClick, onBack }) => {
 	const classes = useStyles();
 	const theme = useTheme();
-	const isMobile = useMediaQuery(theme.breakpoints.down("xs"));
+	const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 	const isDark = (theme.palette?.type || theme.mode) === "dark";
 	const { user } = ticket || {};
 	const [userName, setUserName] = useState('');
@@ -69,11 +69,7 @@ const TicketInfo = ({ contact, ticket, onClick, onBack }) => {
 
 	useEffect(() => {
 		if (contact) {
-			let name = contact.name || contact.number || "";
-			if (isMobile && name.length > 10) {
-				name = name.substring(0, 10) + '...';
-			}
-			setContactName(name);
+			setContactName(contact.name || contact.number || "");
 		}
 
 		if (user && user.name) {
@@ -126,7 +122,7 @@ const TicketInfo = ({ contact, ticket, onClick, onBack }) => {
 			subheaderTypographyProps={{ component: "div" }}
 			avatar={
 				<div className={classes.avatarArea}>
-					{isMobile && onBack && (
+					{onBack && (
 						<IconButton
 							size="small"
 							aria-label="Volver a chats"
