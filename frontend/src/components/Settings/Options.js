@@ -262,6 +262,7 @@ export default function Options(props) {
             const quickMessagesModeSetting = settings.find((s) => s.key === "quickMessagesMode");
             if (quickMessagesModeSetting) {
                 setQuickMessagesMode(quickMessagesModeSetting.value);
+                localStorage.setItem("quickMessagesMode", quickMessagesModeSetting.value);
             }
             const hideConnectionTagSetting = settings.find((s) => s.key === "hideConnectionTag");
             if (hideConnectionTagSetting) {
@@ -734,6 +735,7 @@ export default function Options(props) {
 
     async function handleQuickMessagesMode(value) {
         setQuickMessagesMode(value);
+        localStorage.setItem("quickMessagesMode", value);
         setLoadingQuickMessagesMode(true);
         await update({
             key: "quickMessagesMode",

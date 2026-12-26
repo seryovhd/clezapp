@@ -13,7 +13,6 @@ import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 
 import { i18n } from "../../translate/i18n";
 import api from "../../services/api";
-import ConfirmationModal from "../ConfirmationModal";
 import { Menu, MenuItem, Divider, ListItemIcon, ListItemText, Grid, Popover, IconButton, Dialog, DialogContent, Button, Typography, makeStyles } from "@material-ui/core";
 import { handleBackdropContextMenu } from "../../helpers/retargetContextMenu";
 import { ReplyMessageContext } from "../../context/ReplyingMessage/ReplyingMessageContext";
@@ -67,7 +66,6 @@ const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl, contextM
 	const { setReplyingMessage } = useContext(ReplyMessageContext);
 	const [confirmationOpen, setConfirmationOpen] = useState(false);
 	const [confirmationEditOpen, setEditMessageOpenModal] = useState(false);
-	const [messageEdit, setMessageEdit] = useState(false);
 	const [reactionAnchorEl, setReactionAnchorEl] = useState(null);
 	const [reactionPosition, setReactionPosition] = useState(null);
 	const [moreAnchorEl, setMoreAnchorEl] = useState(null);
@@ -186,7 +184,6 @@ const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl, contextM
 
 	const handleOpenEditMessageModal = e => {
 		setEditMessageOpenModal(true);
-		setMessageEdit(message)
 		handleClose();
 	};
 

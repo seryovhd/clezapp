@@ -90,7 +90,6 @@ const finalizePendingMessage = async (
     );
 
     if (updatedCount > 0) {
-      emitDeletePending(ticket, pendingId);
       const finalMsg = await Message.findByPk(realMessageId, {
         include: [
           "contact",
@@ -103,7 +102,8 @@ const finalizePendingMessage = async (
         io.to(String(ticket.id))
           .to(`company-${ticket.companyId}-mainchannel`)
           .emit(`company-${ticket.companyId}-appMessage`, {
-            action: "create",
+            action: "replace",
+            oldId: pendingId,
             message: finalMsg,
             ticket: finalMsg.ticket,
             contact: finalMsg.ticket?.contact

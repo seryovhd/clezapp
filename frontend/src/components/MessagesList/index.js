@@ -125,8 +125,6 @@ const useStyles = makeStyles((theme) => ({
     boxSizing: "border-box",
     overflowWrap: "anywhere",
     wordBreak: "break-word",
-    contentVisibility: "auto",
-    containIntrinsicSize: "auto 64px",
     [theme.breakpoints.down("xs")]: {
       marginRight: 4,
       minWidth: 0,
@@ -203,8 +201,6 @@ const useStyles = makeStyles((theme) => ({
     boxSizing: "border-box",
     overflowWrap: "anywhere",
     wordBreak: "break-word",
-    contentVisibility: "auto",
-    containIntrinsicSize: "auto 64px",
     [theme.breakpoints.down("xs")]: {
       marginLeft: 4,
       minWidth: 0,
@@ -622,6 +618,27 @@ const reducer = (state, action) => {
     return sortMessages(combined);
   }
 
+  const upsertMessageInState = (list, incoming, oldId) => {
+    let idx = oldId ? list.findIndex((m) => m.id === oldId) : -1;
+    if (idx === -1) {
+      idx = list.findIndex((m) => m.id === incoming.id);
+    }
+    if (idx === -1 && incoming.fromMe && !incoming.isOptimistic) {
+      idx = list.findIndex(
+        (m) =>
+          (m.isOptimistic || String(m.id || "").startsWith("pending_")) &&
+          String(m.body || "").trim() === String(incoming.body || "").trim()
+      );
+    }
+    if (idx !== -1) {
+      const prevMsg = list[idx];
+      const updated = [...list];
+      updated[idx] = { ...incoming, _renderKey: prevMsg._renderKey || prevMsg.id };
+      return sortMessages(updated);
+    }
+    return sortMessages([...list, incoming]);
+  };
+
   if (action.type === "ADD_MESSAGE") {
     let newMessage = action.payload;
     if (!newMessage) return state;
@@ -633,24 +650,13 @@ const reducer = (state, action) => {
         newMessage = { ...newMessage, createdAt: new Date(lastTime + 1).toISOString() };
       }
     }
-    let messageIndex = state.findIndex((m) => m.id === newMessage.id);
-    if (messageIndex === -1 && newMessage.fromMe && !newMessage.isOptimistic) {
-      messageIndex = state.findIndex(
-        (m) =>
-          (m.isOptimistic || String(m.id || "").startsWith("pending_")) &&
-          String(m.body || "").trim() === String(newMessage.body || "").trim()
-      );
-    }
+    return upsertMessageInState(state, newMessage);
+  }
 
-    let updated;
-    if (messageIndex !== -1) {
-      updated = [...state];
-      updated[messageIndex] = newMessage;
-    } else {
-      updated = [...state, newMessage];
-    }
-
-    return sortMessages(updated);
+  if (action.type === "REPLACE_MESSAGE") {
+    const { oldId, message: nextMessage } = action.payload || {};
+    if (!nextMessage) return state;
+    return upsertMessageInState(state, nextMessage, oldId);
   }
 
   if (action.type === "REMOVE_OPTIMISTIC_MESSAGE" || action.type === "REMOVE_MESSAGE") {
@@ -1104,6 +1110,24 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
         }
       }
 
+      if (data.action === "replace" && isTargetTicket) {
+        dispatch({
+          type: "REPLACE_MESSAGE",
+          payload: { oldId: data.oldId, message: data.message }
+        });
+        const cacheKey = currentTicket?.id ? String(currentTicket.id) : String(currentTicketId.current);
+        const cached = recentMessagesCache.get(cacheKey) || (currentTicket?.uuid && recentMessagesCache.get(String(currentTicket.uuid)));
+        if (cached) {
+          const filtered = cached.messages.filter((m) => m.id !== data.oldId && m.id !== data.message.id);
+          setTicketMessagesCache(
+            cacheKey,
+            sortMessages([...filtered, data.message]),
+            cached.hasMore,
+            currentTicket?.uuid
+          );
+        }
+      }
+
       if (data.action === "delete" && isTargetTicket) {
         dispatch({ type: "REMOVE_MESSAGE", payload: data.message.id });
         const cacheKey = currentTicket?.id ? String(currentTicket.id) : String(currentTicketId.current);
@@ -1502,7 +1526,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
         if (message.isPrivate && message.isDeleted && message.fromMe) return null;
         if (message.mediaType === "call_log") {
           return (
-            <React.Fragment key={message.id}>
+            <React.Fragment key={message._renderKey || message.id}>
               {renderDailyTimestamps(message, index)}
               {renderNumberTicket(message, index)}
               {renderMessageDivider(message, index)}
@@ -1534,7 +1558,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
 
         if (!message.fromMe) {
           return (
-            <React.Fragment key={message.id}>
+            <React.Fragment key={message._renderKey || message.id}>
               {renderDailyTimestamps(message, index)}
               {renderMessageDivider(message, index)}
               {renderNumberTicket(message, index)}
@@ -1724,7 +1748,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
           );
         } else {
           return (
-            <React.Fragment key={message.id}>
+            <React.Fragment key={message._renderKey || message.id}>
               {renderDailyTimestamps(message, index)}
               {renderNumberTicket(message, index)}
               {renderMessageDivider(message, index)}

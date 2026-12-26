@@ -1159,7 +1159,9 @@ const MessageInputCustom = (props) => {
   }, [ticketId, ticketUuid, setReplyingMessage]);
 
   const socketManager = useContext(SocketContext);
-  const [quickMessagesMode, setQuickMessagesMode] = useState("both");
+  const [quickMessagesMode, setQuickMessagesMode] = useState(
+    () => localStorage.getItem("quickMessagesMode") || "floating"
+  );
   const [selectedQuickIndex, setSelectedQuickIndex] = useState(0);
   const pendingAutoCloseRef = useRef(null);
 
@@ -1194,6 +1196,7 @@ const MessageInputCustom = (props) => {
           const setting = data.find(s => s.key === "quickMessagesMode");
           if (setting) {
             setQuickMessagesMode(setting.value);
+            localStorage.setItem("quickMessagesMode", setting.value);
           }
         }
       } catch (err) {}
@@ -1209,6 +1212,7 @@ const MessageInputCustom = (props) => {
     const onSettingUpdate = (data) => {
       if (data.action === "update" && data.setting?.key === "quickMessagesMode") {
         setQuickMessagesMode(data.setting.value);
+        localStorage.setItem("quickMessagesMode", data.setting.value);
       }
     };
     socket.on(`company-${companyId}-settings`, onSettingUpdate);
