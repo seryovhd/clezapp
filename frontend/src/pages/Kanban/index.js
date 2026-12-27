@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext, useCallback } from "react";
+import React, { useState, useEffect, useContext, useCallback, useMemo } from "react";
 import { makeStyles } from "@material-ui/core/styles";
 import api from "../../services/api";
 import { AuthContext } from "../../context/Auth/AuthContext";
@@ -18,9 +18,18 @@ import {
   DialogActions,
   Button,
   Tooltip,
-  useTheme
+  useTheme,
+  useMediaQuery,
+  Tabs,
+  Tab,
+  Box,
+  Typography,
+  List,
+  ListItem,
+  ListItemIcon,
+  ListItemText
 } from "@material-ui/core";
-import { MoreVert, Archive } from "@material-ui/icons";
+import { MoreVert, Archive, SwapHoriz, CheckCircle } from "@material-ui/icons";
 
 const useStyles = makeStyles((theme) => ({
   root: {
@@ -31,13 +40,18 @@ const useStyles = makeStyles((theme) => ({
     fontFamily: "'Roboto', sans-serif",
     overflow: "hidden",
     [theme.breakpoints.down("sm")]: {
-      height: "auto",
-      minHeight: "100vh",
-      padding: theme.spacing(1),
+      flexDirection: "column",
+      height: "calc(100vh - 56px)",
+      "@supports (height: 100dvh)": {
+        height: "calc(100dvh - 56px)",
+      },
+      padding: 0,
+      overflow: "hidden",
     },
   },
   boardContainer: {
     width: "100%",
+    height: "100%",
     "& .react-trello-board": {
       backgroundColor: "transparent !important",
     },
@@ -47,10 +61,6 @@ const useStyles = makeStyles((theme) => ({
       boxShadow: "0 2px 8px rgba(0,0,0,0.1)",
       margin: "0 8px",
       color: theme.palette.text.primary,
-      [theme.breakpoints.down("sm")]: {
-        margin: "8px 0",
-        width: "100% !important",
-      },
       "& header": {
         color: theme.palette.text.primary,
         "& span": {
@@ -59,10 +69,65 @@ const useStyles = makeStyles((theme) => ({
       }
     },
   },
+  mobileContainer: {
+    display: "flex",
+    flexDirection: "column",
+    width: "100%",
+    height: "100%",
+    minHeight: 0,
+  },
+  mobileTabsWrapper: {
+    backgroundColor: theme.palette.background.paper,
+    borderBottom: `1px solid ${theme.palette.divider}`,
+    flexShrink: 0,
+  },
+  mobileTab: {
+    minHeight: 46,
+    minWidth: "auto",
+    padding: "6px 14px",
+    textTransform: "none",
+    fontWeight: 600,
+    fontSize: "0.85rem",
+  },
+  mobileTabLabel: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
+  },
+  mobileTabDot: {
+    width: 9,
+    height: 9,
+    borderRadius: "50%",
+    flexShrink: 0,
+  },
+  mobileTabCount: {
+    fontSize: "0.72rem",
+    fontWeight: 700,
+    padding: "1px 7px",
+    borderRadius: 10,
+    backgroundColor: theme.palette.type === "dark" ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.08)",
+  },
+  mobileCardsArea: {
+    flex: 1,
+    minHeight: 0,
+    overflowY: "auto",
+    padding: theme.spacing(1.25),
+    WebkitOverflowScrolling: "touch",
+  },
+  mobileEmptyState: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: theme.spacing(6, 2),
+    textAlign: "center",
+    opacity: 0.65,
+  },
 }));
 
 const Kanban = () => {
   const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const isDark = (theme.palette?.type || theme.mode) === "dark";
   const classes = useStyles();
   const { user } = useContext(AuthContext);
@@ -73,9 +138,12 @@ const Kanban = () => {
   const [tickets, setTickets] = useState([]);
   const [laneQuantities, setLaneQuantities] = useState({});
   const [file, setFile] = useState({ lanes: [] });
-  const [menuPosition, setMenuPosition] = useState(null);
+  const [menuAnchorEl, setMenuAnchorEl] = useState(null);
   const [selectedTicket, setSelectedTicket] = useState(null);
+  const [selectedLaneId, setSelectedLaneId] = useState("0");
+  const [activeMobileLaneId, setActiveMobileLaneId] = useState("0");
   const [openDialog, setOpenDialog] = useState(false);
+  const [moveDialogOpen, setMoveDialogOpen] = useState(false);
   const [actionType, setActionType] = useState("");
 
   const fetchTags = useCallback(async () => {
@@ -152,21 +220,32 @@ const Kanban = () => {
     setLaneQuantities(cantidades);
   }, [tags, tickets]);
 
-  const handleMenuClick = (event, ticket) => {
+  const handleMenuClick = (event, ticket, laneId = "0") => {
     event.preventDefault();
     event.stopPropagation();
-    setMenuPosition({ mouseX: event.clientX - 2, mouseY: event.clientY - 4 });
+    setMenuAnchorEl(event.currentTarget);
     setSelectedTicket(ticket);
+    setSelectedLaneId(String(laneId));
   };
 
   const handleMenuClose = () => {
-    setMenuPosition(null);
+    setMenuAnchorEl(null);
   };
 
   const handleActionClick = (type) => {
     setActionType(type);
     setOpenDialog(true);
     handleMenuClose();
+  };
+
+  const handleOpenMoveDialog = () => {
+    setMoveDialogOpen(true);
+    handleMenuClose();
+  };
+
+  const handleCloseMoveDialog = () => {
+    setMoveDialogOpen(false);
+    setSelectedTicket(null);
   };
 
   const handleDialogClose = () => {
@@ -218,7 +297,7 @@ const Kanban = () => {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <CardTitle ticket={ticket} userProfile={user.profile} />
                 <Tooltip title="Opciones">
-                  <IconButton size="small" onClick={(e) => handleMenuClick(e, ticket)}>
+                  <IconButton size="small" onClick={(e) => handleMenuClick(e, ticket, "0")}>
                     <MoreVert fontSize="small" />
                   </IconButton>
                 </Tooltip>
@@ -256,7 +335,7 @@ const Kanban = () => {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <CardTitle ticket={ticket} userProfile={user.profile} />
                 <Tooltip title="Opciones">
-                  <IconButton size="small" onClick={(e) => handleMenuClick(e, ticket)}>
+                  <IconButton size="small" onClick={(e) => handleMenuClick(e, ticket, tag.id.toString())}>
                     <MoreVert fontSize="small" />
                   </IconButton>
                 </Tooltip>
@@ -312,40 +391,197 @@ const Kanban = () => {
     );
   };
 
+  const stageOptions = useMemo(() => ([
+    { id: "0", name: "Abiertos", color: "#00a884" },
+    ...tags.map((tag) => ({
+      id: tag.id.toString(),
+      name: tag.name,
+      color: tag.color || "#64748b",
+    })),
+  ]), [tags]);
+
+  useEffect(() => {
+    if (!stageOptions.some((s) => s.id === activeMobileLaneId)) {
+      setActiveMobileLaneId("0");
+    }
+  }, [stageOptions, activeMobileLaneId]);
+
+  const activeStage = stageOptions.find((s) => s.id === activeMobileLaneId) || stageOptions[0];
+
+  const mobileTicketsForActiveStage = useMemo(() => {
+    const kanbanTagIds = new Set(tags.map((tag) => tag.id));
+    if (activeMobileLaneId === "0") {
+      return tickets.filter((t) => !(t.tags || []).some((tg) => kanbanTagIds.has(tg.id)));
+    }
+    return tickets.filter((t) => (t.tags || []).some((tg) => tg.id.toString() === activeMobileLaneId));
+  }, [tickets, tags, activeMobileLaneId]);
+
+  const handleMoveToStage = async (targetStageId) => {
+    if (!selectedTicket) return;
+    const sourceId = String(selectedLaneId || "0");
+    const ticketIdStr = selectedTicket.id.toString();
+    setMoveDialogOpen(false);
+    setSelectedTicket(null);
+    if (sourceId !== targetStageId) {
+      await handleCardMove(sourceId, targetStageId, ticketIdStr);
+    }
+  };
+
   return (
     <div className={classes.root}>
-      <div className={classes.boardContainer}>
-        <Board
-          data={file}
-          onCardMoveAcrossLanes={handleCardMove}
-          laneStyle={{ maxHeight: "80vh", minWidth: "280px", width: "280px" }}
-          hideCardDeleteIcon
-          style={{ backgroundColor: "transparent", height: "100%", fontFamily: "'Roboto', sans-serif" }}
-          responsive
-          collapsibleLanes
-          components={{
-            Card: ({ customCard }) => customCard,
-            LaneHeader: CustomLaneHeader // <- renderiza JSX sin romper 'title: string'
-          }}
-        />
-      </div>
+      {isMobile ? (
+        <div className={classes.mobileContainer}>
+          <div className={classes.mobileTabsWrapper}>
+            <Tabs
+              value={activeMobileLaneId}
+              onChange={(_, val) => setActiveMobileLaneId(val)}
+              variant="scrollable"
+              scrollButtons="auto"
+              TabIndicatorProps={{
+                style: {
+                  backgroundColor: activeStage?.color || "#00a884",
+                  height: 3,
+                },
+              }}
+            >
+              {stageOptions.map((stage) => (
+                <Tab
+                  key={stage.id}
+                  value={stage.id}
+                  className={classes.mobileTab}
+                  label={
+                    <span className={classes.mobileTabLabel}>
+                      <span
+                        className={classes.mobileTabDot}
+                        style={{ backgroundColor: stage.color }}
+                      />
+                      <span>{stage.name}</span>
+                      <span className={classes.mobileTabCount}>
+                        {laneQuantities[stage.id] || 0}
+                      </span>
+                    </span>
+                  }
+                />
+              ))}
+            </Tabs>
+          </div>
+
+          <div className={classes.mobileCardsArea}>
+            {mobileTicketsForActiveStage.length === 0 ? (
+              <Box className={classes.mobileEmptyState}>
+                <Typography variant="body2">
+                  No hay tickets en "{activeStage?.name}"
+                </Typography>
+              </Box>
+            ) : (
+              mobileTicketsForActiveStage.map((ticket) => (
+                <div
+                  key={ticket.id}
+                  style={{
+                    borderRadius: 8,
+                    backgroundColor: isDark ? "#202c33" : "#ffffff",
+                    borderTop: `3px solid ${activeStage?.color || "#00a884"}`,
+                    marginBottom: 10,
+                    padding: 12,
+                    boxShadow: isDark
+                      ? "0 1px 4px rgba(0,0,0,0.4)"
+                      : "0 1px 4px rgba(0,0,0,0.1)",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                    <CardTitle ticket={ticket} userProfile={user.profile} />
+                    <Tooltip title="Opciones">
+                      <IconButton size="small" onClick={(e) => handleMenuClick(e, ticket, activeMobileLaneId)}>
+                        <MoreVert fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6 }}>
+                    <FooterButtons ticket={ticket} />
+                    <Typography variant="caption" style={{ opacity: 0.65, fontWeight: 600 }}>
+                      #{ticket.id}
+                    </Typography>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className={classes.boardContainer}>
+          <Board
+            data={file}
+            onCardMoveAcrossLanes={handleCardMove}
+            laneStyle={{ maxHeight: "80vh", minWidth: "280px", width: "280px" }}
+            hideCardDeleteIcon
+            style={{ backgroundColor: "transparent", height: "100%", fontFamily: "'Roboto', sans-serif" }}
+            responsive
+            collapsibleLanes
+            components={{
+              Card: ({ customCard }) => customCard,
+              LaneHeader: CustomLaneHeader // <- renderiza JSX sin romper 'title: string'
+            }}
+          />
+        </div>
+      )}
 
       <Menu
-        open={Boolean(menuPosition)}
+        anchorEl={menuAnchorEl}
+        open={Boolean(menuAnchorEl)}
         onClose={handleMenuClose}
-        anchorReference="anchorPosition"
-        anchorPosition={
-          menuPosition !== null
-            ? { top: menuPosition.mouseY, left: menuPosition.mouseX }
-            : undefined
-        }
         PaperProps={{ style: { zIndex: 1500 } }}
       >
+        <MenuItem onClick={handleOpenMoveDialog}>
+          <SwapHoriz fontSize="small" style={{ marginRight: 8 }} />
+          Mover a etapa...
+        </MenuItem>
         <MenuItem onClick={() => handleActionClick("archive")}>
           <Archive fontSize="small" style={{ marginRight: 8 }} />
           Finalizar
         </MenuItem>
       </Menu>
+
+      <Dialog open={moveDialogOpen} onClose={handleCloseMoveDialog} fullWidth maxWidth="xs">
+        <DialogTitle>Mover ticket #{selectedTicket?.id} a etapa</DialogTitle>
+        <DialogContent dividers style={{ padding: 0 }}>
+          <List dense>
+            {stageOptions.map((stage) => {
+              const isCurrent = String(selectedLaneId) === stage.id;
+              return (
+                <ListItem
+                  button
+                  key={stage.id}
+                  disabled={isCurrent}
+                  onClick={() => handleMoveToStage(stage.id)}
+                >
+                  <ListItemIcon style={{ minWidth: 32 }}>
+                    {isCurrent ? (
+                      <CheckCircle fontSize="small" style={{ color: stage.color }} />
+                    ) : (
+                      <span
+                        style={{
+                          width: 12,
+                          height: 12,
+                          borderRadius: "50%",
+                          backgroundColor: stage.color,
+                          display: "inline-block",
+                        }}
+                      />
+                    )}
+                  </ListItemIcon>
+                  <ListItemText
+                    primary={stage.name}
+                    secondary={isCurrent ? "Etapa actual" : undefined}
+                  />
+                </ListItem>
+              );
+            })}
+          </List>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleCloseMoveDialog} color="primary">Cancelar</Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={openDialog} onClose={handleDialogClose}>
         <DialogTitle>Desvincular Ticket</DialogTitle>

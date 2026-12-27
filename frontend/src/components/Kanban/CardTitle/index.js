@@ -9,13 +9,18 @@ const useStyles = makeStyles(theme => ({
         display: "flex",
         gap: "8px",
         alignItems: "center", 
-        width: "100%"
+        width: "100%",
+        minWidth: 0,
     },
     titleAndSubtitleContainer: {
         maxWidth: "150px",
         display: "flex",
         flexShrink: 1,
         flexDirection: "column",
+        minWidth: 0,
+        [theme.breakpoints.down("sm")]: {
+            maxWidth: "100%",
+        },
     },
     subtitle: {
         fontSize: "12px",
