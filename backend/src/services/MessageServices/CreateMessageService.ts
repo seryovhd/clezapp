@@ -30,45 +30,63 @@ export interface MessageData {
 interface Request {
   messageData: MessageData;
   companyId: number;
+  ticket?: Ticket;
 }
 
 const CreateMessageService = async ({
   messageData,
-  companyId
+  companyId,
+  ticket: preloadedTicket
 }: Request): Promise<Message> => {
   await Message.upsert({ ...messageData, companyId });
 
-  const message = await Message.findByPk(messageData.id, {
-    include: [
-      "contact",
-      {
-        model: Ticket,
-        as: "ticket",
+  const message = preloadedTicket
+    ? await Message.findByPk(messageData.id, {
+        include: [
+          ...(messageData.fromMe ? [] : ["contact"]),
+          ...(messageData.quotedMsgId
+            ? [{ model: Message, as: "quotedMsg", include: ["contact"] }]
+            : [])
+        ]
+      })
+    : await Message.findByPk(messageData.id, {
         include: [
           "contact",
-          "queue",
           {
-            model: Whatsapp,
-            as: "whatsapp",
-            attributes: ["name"]
+            model: Ticket,
+            as: "ticket",
+            include: [
+              "contact",
+              "queue",
+              {
+                model: Whatsapp,
+                as: "whatsapp",
+                attributes: ["name"]
+              },
+              {
+                model: Tag,
+                as: "tags",
+                attributes: ["id", "name", "color"]
+              }
+            ]
           },
           {
-            model: Tag,
-            as: "tags",
-            attributes: ["id", "name", "color"]
+            model: Message,
+            as: "quotedMsg",
+            include: ["contact"]
           }
         ]
-      },
-      {
-        model: Message,
-        as: "quotedMsg",
-        include: ["contact"]
-      }
-    ]
-  });
+      });
 
-  if (message?.ticket && message.ticket.queueId !== null && message.queueId === null) {
-    await message.update({ queueId: message.ticket.queueId });
+  if (message && preloadedTicket && !message.ticket) {
+    (message as any).ticket = preloadedTicket;
+    message.setDataValue("ticket" as any, preloadedTicket);
+  }
+
+  const activeTicket = message?.ticket || preloadedTicket;
+
+  if (message && activeTicket && activeTicket.queueId !== null && message.queueId === null) {
+    await message.update({ queueId: activeTicket.queueId });
   }
   // PARCHE MENSAJE PRIVADO
   if (message?.isPrivate) {
@@ -98,10 +116,10 @@ const CreateMessageService = async ({
         }
       }
     );
-    if (message.ticket && updatedRows > 0) {
-      message.ticket.lastMessageAt = msgDate;
+    if (activeTicket && updatedRows > 0) {
+      activeTicket.lastMessageAt = msgDate;
       if (message.mediaType === "chat" && message.body) {
-        message.ticket.lastMessage = message.body;
+        activeTicket.lastMessage = message.body;
       }
     }
   }
@@ -111,19 +129,19 @@ const CreateMessageService = async ({
     .to(`company-${companyId}-mainchannel`)
     .to(`company-${companyId}-notification`);
 
-  if (message?.ticket) {
+  if (activeTicket) {
     emitTarget = emitTarget
-      .to(`company-${companyId}-${message.ticket.status}`)
-      .to(`queue-${message.ticket.queueId}-${message.ticket.status}`)
-      .to(`queue-${message.ticket.queueId}-notification`)
-      .to(`user-${message.ticket.userId}`);
+      .to(`company-${companyId}-${activeTicket.status}`)
+      .to(`queue-${activeTicket.queueId}-${activeTicket.status}`)
+      .to(`queue-${activeTicket.queueId}-notification`)
+      .to(`user-${activeTicket.userId}`);
   }
 
   emitTarget.emit(`company-${companyId}-appMessage`, {
     action: "create",
     message,
-    ticket: message?.ticket,
-    contact: message?.ticket?.contact
+    ticket: activeTicket,
+    contact: activeTicket?.contact
   });
 
   return message;

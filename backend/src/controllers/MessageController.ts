@@ -198,9 +198,9 @@ const handleWhatsAppMessage = async (
   }
 
   // Regla 2B: Si el bot estaba activo y un asesor humano responde manualmente,
-  // pasar a modo Humano y enviar el mensaje personalizado de salida si está configurado.
+  // pasar a modo Humano sin bloquear el envío inmediato del mensaje.
   if (!ticket.isGroup && ticket.botActive !== false) {
-    await switchTicketBotMode({
+    switchTicketBotMode({
       ticket,
       botActive: false
     }).catch(() => {});

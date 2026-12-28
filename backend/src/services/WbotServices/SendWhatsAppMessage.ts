@@ -13,7 +13,6 @@ import CreateMessageService from "../MessageServices/CreateMessageService";
 import { getIO } from "../../libs/socket";
 import { getDestinationJid } from "../../helpers/ResolveLidHelper";
 import { buildCleanQuotedMessage } from "../../helpers/BuildQuotedMessage";
-import updateTicketLastMessageSafe from "../../helpers/UpdateTicketLastMessageSafe";
 
 interface Request {
   body: string;
@@ -30,10 +29,6 @@ const createPendingMessage = async (
 ): Promise<string> => {
   const pendingId = `pending_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   try {
-    await updateTicketLastMessageSafe({
-      ticket,
-      lastMessage: formattedText
-    });
     await CreateMessageService({
       messageData: {
         id: pendingId,
@@ -47,7 +42,8 @@ const createPendingMessage = async (
         remoteJid,
         quotedMsgId
       },
-      companyId: ticket.companyId
+      companyId: ticket.companyId,
+      ticket
     });
   } catch (err) {
     logger.warn("[SendWhatsAppMessage] No se pudo pre-guardar mensaje ack=0:", err);
@@ -77,29 +73,29 @@ const finalizePendingMessage = async (
   dataJson?: string
 ): Promise<void> => {
   try {
-    const alreadyExists = await Message.findByPk(realMessageId);
-    if (alreadyExists) {
+    let updatedCount = 0;
+    try {
+      const [count] = await Message.update(
+        {
+          id: realMessageId,
+          ack: 1,
+          ...(dataJson ? { dataJson } : {})
+        },
+        { where: { id: pendingId } }
+      );
+      updatedCount = count;
+    } catch (uniqueErr) {
+      // El eco de WhatsApp ya insertó realMessageId: limpiar el pending_
       await Message.destroy({ where: { id: pendingId } });
       emitDeletePending(ticket, pendingId);
       return;
     }
 
-    const [updatedCount] = await Message.update(
-      {
-        id: realMessageId,
-        ack: 1,
-        ...(dataJson ? { dataJson } : {})
-      },
-      { where: { id: pendingId } }
-    );
-
     if (updatedCount > 0) {
       const finalMsg = await Message.findByPk(realMessageId, {
-        include: [
-          "contact",
-          { model: Ticket, as: "ticket", include: ["contact", "queue"] },
-          { model: Message, as: "quotedMsg", include: ["contact"] }
-        ]
+        include: quotedMsgId
+          ? [{ model: Message, as: "quotedMsg", include: ["contact"] }]
+          : []
       });
       if (finalMsg) {
         const io = getIO();
@@ -109,8 +105,8 @@ const finalizePendingMessage = async (
             action: "replace",
             oldId: pendingId,
             message: finalMsg,
-            ticket: finalMsg.ticket,
-            contact: finalMsg.ticket?.contact
+            ticket,
+            contact: ticket.contact
           });
       }
       return;
@@ -130,7 +126,8 @@ const finalizePendingMessage = async (
         remoteJid,
         quotedMsgId
       },
-      companyId: ticket.companyId
+      companyId: ticket.companyId,
+      ticket
     });
   } catch (err) {
     logger.warn("[SendWhatsAppMessage] Error finalizando mensaje saliente en BD:", err);
@@ -274,11 +271,13 @@ const SendWhatsAppMessage = async ({
     if (quotedMsg) {
       quotedMsgIdToSave = quotedMsg.id;
       try {
-        const chatMessages = await Message.findOne({
-          where: {
-            id: quotedMsg.id
-          }
-        });
+        const chatMessages = quotedMsg.dataJson
+          ? quotedMsg
+          : await Message.findOne({
+              where: {
+                id: quotedMsg.id
+              }
+            });
 
         if (chatMessages) {
           let msgFound: any = null;
