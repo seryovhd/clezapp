@@ -1,4 +1,10 @@
 import api from "../../services/api";
+import {
+    getCachedQuickMessages,
+    setCachedQuickMessages,
+    invalidateQuickMessagesCache,
+    isQuickMessagesSessionSynced
+} from "../../helpers/quickMessagesCache";
 
 const useQuickMessages = () => {
 
@@ -8,6 +14,7 @@ const useQuickMessages = () => {
             method: 'POST',
             data
         });
+        invalidateQuickMessagesCache();
         return responseData;
     }
 
@@ -17,6 +24,7 @@ const useQuickMessages = () => {
             method: 'PUT',
             data
         });
+        invalidateQuickMessagesCache();
         return responseData;
     }
 
@@ -25,6 +33,7 @@ const useQuickMessages = () => {
             url: `/quick-messages/${id}`,
             method: 'DELETE'
         });
+        invalidateQuickMessagesCache();
         return data;
     }
 
@@ -37,11 +46,21 @@ const useQuickMessages = () => {
         return data;
     }
 
+    const listCached = async ({ companyId, userId, force = false } = {}) => {
+        if (!force && isQuickMessagesSessionSynced(companyId, userId)) {
+            const cached = getCachedQuickMessages(companyId, userId);
+            if (cached) return cached;
+        }
+        const data = await list({ companyId, userId });
+        return setCachedQuickMessages(companyId, userId, Array.isArray(data) ? data : []);
+    }
+
     return {
         save,
         update,
         deleteRecord,
-        list
+        list,
+        listCached
     }
 }
 

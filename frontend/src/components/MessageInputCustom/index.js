@@ -46,6 +46,7 @@ import toastError from "../../errors/toastError";
 import Compressor from 'compressorjs';
 import LinearWithValueLabel from "./ProgressBarCustom";
 import useQuickMessages from "../../hooks/useQuickMessages";
+import { getCachedQuickMessages } from "../../helpers/quickMessagesCache";
 import { getTicketDraft, setTicketDraft, clearTicketDraft } from "../../helpers/ticketDrafts";
 const Mp3Recorder = new MicRecorder({ bitRate: 128 });
 
@@ -1097,8 +1098,11 @@ const MessageInputCustom = (props) => {
     setForwardMessageModalOpen,
     showSelectMessageCheckbox } = useContext(ForwardMessageContext);
 
-  const [quickMessages, setQuickMessages] = useState([]);
-  const { list: listQuickMessages } = useQuickMessages();
+  const [quickMessages, setQuickMessages] = useState(() => {
+    const companyId = localStorage.getItem("companyId");
+    return getCachedQuickMessages(companyId, user?.id) || [];
+  });
+  const { listCached: listQuickMessagesCached } = useQuickMessages();
 
   useEffect(() => {
     inputRef.current.focus();
@@ -1300,13 +1304,46 @@ const MessageInputCustom = (props) => {
   };
 
   useEffect(() => {
-    async function fetchData() {
-      const companyId = localStorage.getItem("companyId");
-      const messages = await listQuickMessages({ companyId, userId: user.id });
-      setQuickMessages(Array.isArray(messages) ? messages : []);
+    let isMounted = true;
+    const companyId = localStorage.getItem("companyId");
+    const cached = getCachedQuickMessages(companyId, user?.id);
+    if (cached && isMounted) {
+      setQuickMessages(cached);
     }
-    fetchData();
-  }, []);
+
+    async function fetchData(force = false) {
+      try {
+        const messages = await listQuickMessagesCached({ companyId, userId: user?.id, force });
+        if (isMounted) {
+          setQuickMessages(Array.isArray(messages) ? messages : []);
+        }
+      } catch (e) {}
+    }
+    fetchData(false);
+
+    const handleCacheUpdate = (e) => {
+      if (!isMounted) return;
+      if (Array.isArray(e?.detail?.items)) {
+        setQuickMessages(e.detail.items);
+      }
+    };
+    window.addEventListener("quick-messages-cache-update", handleCacheUpdate);
+
+    let socket = null;
+    const handleQuickMsgSocket = () => {
+      fetchData(true);
+    };
+    if (companyId && socketManager?.getSocket) {
+      socket = socketManager.getSocket(companyId);
+      socket?.on(`company-${companyId}-quickmessage`, handleQuickMsgSocket);
+    }
+
+    return () => {
+      isMounted = false;
+      window.removeEventListener("quick-messages-cache-update", handleCacheUpdate);
+      socket?.off(`company-${companyId}-quickmessage`, handleQuickMsgSocket);
+    };
+  }, [user?.id, socketManager]);
 
   const handleOpenModalForward = () => {
     if (selectedMessages.length === 0) {
