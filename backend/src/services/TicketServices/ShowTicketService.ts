@@ -9,7 +9,8 @@ import Prompt from "../../models/Prompt";
 
 const ShowTicketService = async (
   id: string | number,
-  companyId: number
+  companyId: number,
+  lightweight = false
 ): Promise<Ticket> => {
   if (!id || id === "undefined" || id === "null") {
     throw new AppError("Ticket no encontrado", 404);
@@ -32,7 +33,7 @@ const ShowTicketService = async (
         model: Contact,
         as: "contact",
         attributes: ["id", "name", "number", "email", "profilePicUrl", "messengerId", "lid", "disableBot"],
-        include: ["extraInfo"]
+        ...(lightweight ? {} : { include: ["extraInfo"] })
       },
       {
         model: User,
@@ -43,7 +44,7 @@ const ShowTicketService = async (
         model: Queue,
         as: "queue",
         attributes: ["id", "name", "color", "promptId"],
-        include: ["prompt", "queueIntegrations"]
+        ...(lightweight ? {} : { include: ["prompt", "queueIntegrations"] })
       },
       {
         model: Whatsapp,
@@ -73,11 +74,15 @@ const ShowTicketService = async (
           "promptId"
         ]
       },
-      {
-        model: Tag,
-        as: "tags",
-        attributes: ["id", "name", "color"]
-      }
+      ...(lightweight
+        ? []
+        : [
+            {
+              model: Tag,
+              as: "tags",
+              attributes: ["id", "name", "color"]
+            }
+          ])
     ]
   });
 

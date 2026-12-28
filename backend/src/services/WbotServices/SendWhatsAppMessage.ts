@@ -248,14 +248,16 @@ const SendWhatsAppMessage = async ({
       }
 
       const messageId = sentRes?.key?.id || sentRes?.id || `evo_${Date.now()}`;
-      await finalizePendingMessage(
+      finalizePendingMessage(
         pendingId,
         messageId,
         ticket,
         formattedText,
         evoRemoteJid,
         quotedMsgIdToSave
-      );
+      ).catch((err) => {
+        logger.warn("[Evolution] Error en finalizePendingMessage async:", err);
+      });
 
       logger.info(`[Evolution] Mensaje enviado al ticket ${ticket.id} - ${ticket.contact.number}`);
       return sentRes as any;
@@ -367,7 +369,7 @@ const SendWhatsAppMessage = async ({
 
     const messageId = sentMessage?.key?.id || `wbot_${Date.now()}`;
 
-    await finalizePendingMessage(
+    finalizePendingMessage(
       pendingId,
       messageId,
       ticket,
@@ -375,7 +377,9 @@ const SendWhatsAppMessage = async ({
       number,
       quotedMsgIdToSave,
       JSON.stringify(sentMessage)
-    );
+    ).catch((err) => {
+      logger.warn("[Baileys] Error en finalizePendingMessage async:", err);
+    });
 
     const botResponse = sentMessage.message?.conversation ||
       sentMessage.message?.extendedTextMessage?.text ||

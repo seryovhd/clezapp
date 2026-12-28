@@ -95,7 +95,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   const { companyId, id: userId } = req.user;
 
   try {
-    const ticket = await ShowTicketService(ticketId, companyId);
+    const ticket = await ShowTicketService(ticketId, companyId, true);
 
     SetTicketMessagesAsRead(ticket);
 
