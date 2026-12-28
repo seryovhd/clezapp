@@ -43,6 +43,8 @@ import BookmarkBorderIcon from "@material-ui/icons/BookmarkBorder";
 import BookmarkIcon from "@material-ui/icons/Bookmark";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import CheckBoxOutlinedIcon from "@material-ui/icons/CheckBoxOutlined";
+import CheckCircleOutlineIcon from "@material-ui/icons/CheckCircleOutline";
+import CloseIcon from "@material-ui/icons/Close";
 import ContactTag from "../ContactTag";
 import { AvatarWithPreview } from "../ProfilePicModal";
 import { recentMessagesCache, setTicketMessagesCache } from "../MessagesList";
@@ -735,7 +737,7 @@ const TicketListItemCustom = ({
   };
 
   const handleContextMenu = (e) => {
-    if (ticket.status !== "open" || ticket.isGroup || selectionMode) return;
+    if (ticket.isGroup || selectionMode) return;
     e.preventDefault();
     e.stopPropagation();
     setMenuAnchorEl(null);
@@ -1205,127 +1207,278 @@ const TicketListItemCustom = ({
                     <KeyboardArrowDownIcon style={{ fontSize: 18 }} />
                   </Button>
                 </Tooltip>
-                <Menu
-                  open={Boolean(menuAnchorEl) || Boolean(contextMenuPosition)}
-                  onClose={handleCloseMenu}
-                  onClick={(e) => e.stopPropagation()}
-                  onContextMenu={(e) => handleBackdropContextMenu(e, handleCloseMenu)}
-                  anchorReference={contextMenuPosition ? "anchorPosition" : "anchorEl"}
-                  anchorPosition={
-                    contextMenuPosition
-                      ? { top: contextMenuPosition.mouseY, left: contextMenuPosition.mouseX }
-                      : undefined
-                  }
-                  anchorEl={menuAnchorEl}
-                  getContentAnchorEl={contextMenuPosition ? undefined : null}
-                  anchorOrigin={contextMenuPosition ? undefined : { vertical: "bottom", horizontal: "right" }}
-                  transformOrigin={contextMenuPosition ? undefined : { vertical: "top", horizontal: "right" }}
-                >
-                  <MenuItem
-                    dense
-                    onClick={() => {
-                      handleCloseMenu();
-                      handleCloseTicket(ticket.id);
-                    }}
-                  >
-                    <ListItemIcon style={{ minWidth: 32 }}>
-                      <DoneAllIcon fontSize="small" style={{ color: "#10b981" }} />
-                    </ListItemIcon>
-                    Resolver
-                  </MenuItem>
-                  <MenuItem
-                    dense
-                    onClick={() => {
-                      handleCloseMenu();
-                      handleReturnTicket(ticket.id);
-                    }}
-                  >
-                    <ListItemIcon style={{ minWidth: 32 }}>
-                      <ReplayIcon fontSize="small" />
-                    </ListItemIcon>
-                    Devolver
-                  </MenuItem>
-                  <MenuItem
-                    dense
-                    onClick={() => {
-                      handleCloseMenu();
-                      handleTransferTicket();
-                    }}
-                  >
-                    <ListItemIcon style={{ minWidth: 32 }}>
-                      <SwapHorizIcon fontSize="small" />
-                    </ListItemIcon>
-                    Transferir
-                  </MenuItem>
-                  <MenuItem
-                    dense
-                    onClick={() => {
-                      handleCloseMenu();
-                      setPostponeModalOpen(true);
-                    }}
-                  >
-                    <ListItemIcon style={{ minWidth: 32 }}>
-                      <HourglassEmptyIcon fontSize="small" style={{ color: "#f97316" }} />
-                    </ListItemIcon>
-                    Posponer
-                  </MenuItem>
-                  <MenuItem
-                    dense
-                    onClick={() => {
-                      handleCloseMenu();
-                      handleMarkUnread(ticket.id);
-                    }}
-                  >
-                    <ListItemIcon style={{ minWidth: 32 }}>
-                      <MarkunreadOutlinedIcon fontSize="small" />
-                    </ListItemIcon>
-                    Marcar como no leído
-                  </MenuItem>
-                  <MenuItem
-                    dense
-                    onClick={() => {
-                      handleCloseMenu();
-                      handleTogglePin(ticket.id);
-                    }}
-                  >
-                    <ListItemIcon style={{ minWidth: 32 }}>
-                      {ticket.isPinned ? (
-                        <BookmarkIcon fontSize="small" style={{ color: "#f59e0b" }} />
-                      ) : (
-                        <BookmarkBorderIcon fontSize="small" />
-                      )}
-                    </ListItemIcon>
-                    {ticket.isPinned ? "Desfijar chat" : "Fijar chat"}
-                  </MenuItem>
-                  <MenuItem
-                    dense
-                    style={{ color: "#ef4444" }}
-                    onClick={() => {
-                      handleCloseMenu();
-                      setConfirmDeleteOpen(true);
-                    }}
-                  >
-                    <ListItemIcon style={{ minWidth: 32 }}>
-                      <DeleteOutlineIcon fontSize="small" style={{ color: "#ef4444" }} />
-                    </ListItemIcon>
-                    Borrar
-                  </MenuItem>
-                  <Divider />
-                  <MenuItem
-                    dense
-                    onClick={() => {
-                      handleCloseMenu();
-                      onEnterSelectionMode?.(ticket.id);
-                    }}
-                  >
-                    <ListItemIcon style={{ minWidth: 32 }}>
-                      <CheckBoxOutlinedIcon fontSize="small" />
-                    </ListItemIcon>
-                    Seleccionar chats
-                  </MenuItem>
-                </Menu>
               </>
             )}
+
+            <Menu
+              open={Boolean(menuAnchorEl) || Boolean(contextMenuPosition)}
+              onClose={handleCloseMenu}
+              onClick={(e) => e.stopPropagation()}
+              onContextMenu={(e) => handleBackdropContextMenu(e, handleCloseMenu)}
+              anchorReference={contextMenuPosition ? "anchorPosition" : "anchorEl"}
+              anchorPosition={
+                contextMenuPosition
+                  ? { top: contextMenuPosition.mouseY, left: contextMenuPosition.mouseX }
+                  : undefined
+              }
+              anchorEl={menuAnchorEl}
+              getContentAnchorEl={contextMenuPosition ? undefined : null}
+              anchorOrigin={contextMenuPosition ? undefined : { vertical: "bottom", horizontal: "right" }}
+              transformOrigin={contextMenuPosition ? undefined : { vertical: "top", horizontal: "right" }}
+            >
+              {ticket.status === "open" && [
+                <MenuItem
+                  key="resolve"
+                  dense
+                  onClick={() => {
+                    handleCloseMenu();
+                    handleCloseTicket(ticket.id);
+                  }}
+                >
+                  <ListItemIcon style={{ minWidth: 32 }}>
+                    <DoneAllIcon fontSize="small" style={{ color: "#10b981" }} />
+                  </ListItemIcon>
+                  Resolver
+                </MenuItem>,
+                <MenuItem
+                  key="return"
+                  dense
+                  onClick={() => {
+                    handleCloseMenu();
+                    handleReturnTicket(ticket.id);
+                  }}
+                >
+                  <ListItemIcon style={{ minWidth: 32 }}>
+                    <ReplayIcon fontSize="small" />
+                  </ListItemIcon>
+                  Devolver
+                </MenuItem>,
+                <MenuItem
+                  key="transfer"
+                  dense
+                  onClick={() => {
+                    handleCloseMenu();
+                    handleTransferTicket();
+                  }}
+                >
+                  <ListItemIcon style={{ minWidth: 32 }}>
+                    <SwapHorizIcon fontSize="small" />
+                  </ListItemIcon>
+                  Transferir
+                </MenuItem>,
+                <MenuItem
+                  key="postpone"
+                  dense
+                  onClick={() => {
+                    handleCloseMenu();
+                    setPostponeModalOpen(true);
+                  }}
+                >
+                  <ListItemIcon style={{ minWidth: 32 }}>
+                    <HourglassEmptyIcon fontSize="small" style={{ color: "#f97316" }} />
+                  </ListItemIcon>
+                  Posponer
+                </MenuItem>,
+                <MenuItem
+                  key="unread"
+                  dense
+                  onClick={() => {
+                    handleCloseMenu();
+                    handleMarkUnread(ticket.id);
+                  }}
+                >
+                  <ListItemIcon style={{ minWidth: 32 }}>
+                    <MarkunreadOutlinedIcon fontSize="small" />
+                  </ListItemIcon>
+                  Marcar como no leído
+                </MenuItem>,
+                <MenuItem
+                  key="pin"
+                  dense
+                  onClick={() => {
+                    handleCloseMenu();
+                    handleTogglePin(ticket.id);
+                  }}
+                >
+                  <ListItemIcon style={{ minWidth: 32 }}>
+                    {ticket.isPinned ? (
+                      <BookmarkIcon fontSize="small" style={{ color: "#f59e0b" }} />
+                    ) : (
+                      <BookmarkBorderIcon fontSize="small" />
+                    )}
+                  </ListItemIcon>
+                  {ticket.isPinned ? "Desfijar chat" : "Fijar chat"}
+                </MenuItem>,
+                <MenuItem
+                  key="delete"
+                  dense
+                  style={{ color: "#ef4444" }}
+                  onClick={() => {
+                    handleCloseMenu();
+                    setConfirmDeleteOpen(true);
+                  }}
+                >
+                  <ListItemIcon style={{ minWidth: 32 }}>
+                    <DeleteOutlineIcon fontSize="small" style={{ color: "#ef4444" }} />
+                  </ListItemIcon>
+                  Borrar
+                </MenuItem>,
+                <Divider key="div" />,
+                <MenuItem
+                  key="select"
+                  dense
+                  onClick={() => {
+                    handleCloseMenu();
+                    onEnterSelectionMode?.(ticket.id);
+                  }}
+                >
+                  <ListItemIcon style={{ minWidth: 32 }}>
+                    <CheckBoxOutlinedIcon fontSize="small" />
+                  </ListItemIcon>
+                  Seleccionar chats
+                </MenuItem>,
+              ]}
+
+              {ticket.status === "pending" && [
+                <MenuItem
+                  key="accept"
+                  dense
+                  onClick={() => {
+                    handleCloseMenu();
+                    handleAcceptTicket(ticket.id);
+                  }}
+                >
+                  <ListItemIcon style={{ minWidth: 32 }}>
+                    <CheckCircleOutlineIcon fontSize="small" style={{ color: "#2563eb" }} />
+                  </ListItemIcon>
+                  Aceptar
+                </MenuItem>,
+                <MenuItem
+                  key="close"
+                  dense
+                  onClick={() => {
+                    handleCloseMenu();
+                    handleCloseTicket(ticket.id);
+                  }}
+                >
+                  <ListItemIcon style={{ minWidth: 32 }}>
+                    <CloseIcon fontSize="small" style={{ color: "#ef4444" }} />
+                  </ListItemIcon>
+                  Cerrar
+                </MenuItem>,
+                <MenuItem
+                  key="spy"
+                  dense
+                  onClick={() => {
+                    handleCloseMenu();
+                    setOpenTicketMessageDialog(true);
+                  }}
+                >
+                  <ListItemIcon style={{ minWidth: 32 }}>
+                    <FaRegEye style={{ fontSize: 15, color: "#00a884" }} />
+                  </ListItemIcon>
+                  Espiar
+                </MenuItem>,
+                <MenuItem
+                  key="transfer-pending"
+                  dense
+                  onClick={() => {
+                    handleCloseMenu();
+                    handleTransferTicket();
+                  }}
+                >
+                  <ListItemIcon style={{ minWidth: 32 }}>
+                    <SwapHorizIcon fontSize="small" />
+                  </ListItemIcon>
+                  Transferir
+                </MenuItem>,
+              ]}
+
+              {ticket.status === "closed" && [
+                <MenuItem
+                  key="reopen"
+                  dense
+                  onClick={() => {
+                    handleCloseMenu();
+                    handleReopenTicket(ticket.id);
+                  }}
+                >
+                  <ListItemIcon style={{ minWidth: 32 }}>
+                    <ReplayIcon fontSize="small" style={{ color: "#00a884" }} />
+                  </ListItemIcon>
+                  Reabrir
+                </MenuItem>,
+                <MenuItem
+                  key="view-closed"
+                  dense
+                  onClick={() => {
+                    handleCloseMenu();
+                    setOpenTicketMessageDialog(true);
+                  }}
+                >
+                  <ListItemIcon style={{ minWidth: 32 }}>
+                    <FaRegEye style={{ fontSize: 15, color: "#00a884" }} />
+                  </ListItemIcon>
+                  Ver mensajes
+                </MenuItem>,
+                <MenuItem
+                  key="delete-closed"
+                  dense
+                  style={{ color: "#ef4444" }}
+                  onClick={() => {
+                    handleCloseMenu();
+                    setConfirmDeleteOpen(true);
+                  }}
+                >
+                  <ListItemIcon style={{ minWidth: 32 }}>
+                    <DeleteOutlineIcon fontSize="small" style={{ color: "#ef4444" }} />
+                  </ListItemIcon>
+                  Borrar
+                </MenuItem>,
+              ]}
+
+              {ticket.status === "postponed" && [
+                <MenuItem
+                  key="resume-postponed"
+                  dense
+                  onClick={() => {
+                    handleCloseMenu();
+                    handleReopenTicket(ticket.id);
+                  }}
+                >
+                  <ListItemIcon style={{ minWidth: 32 }}>
+                    <ReplayIcon fontSize="small" style={{ color: "#00a884" }} />
+                  </ListItemIcon>
+                  Retomar / Aceptar
+                </MenuItem>,
+                <MenuItem
+                  key="close-postponed"
+                  dense
+                  onClick={() => {
+                    handleCloseMenu();
+                    handleCloseTicket(ticket.id);
+                  }}
+                >
+                  <ListItemIcon style={{ minWidth: 32 }}>
+                    <DoneAllIcon fontSize="small" style={{ color: "#10b981" }} />
+                  </ListItemIcon>
+                  Cerrar
+                </MenuItem>,
+                <MenuItem
+                  key="view-postponed"
+                  dense
+                  onClick={() => {
+                    handleCloseMenu();
+                    setOpenTicketMessageDialog(true);
+                  }}
+                >
+                  <ListItemIcon style={{ minWidth: 32 }}>
+                    <FaRegEye style={{ fontSize: 15, color: "#00a884" }} />
+                  </ListItemIcon>
+                  Ver mensajes
+                </MenuItem>,
+              ]}
+            </Menu>
             {/* Otros botones si necesitas */}
           </Box>
         </ListItemSecondaryAction>

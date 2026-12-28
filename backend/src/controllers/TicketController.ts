@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { Op } from "sequelize";
 import { getIO } from "../libs/socket";
 import Ticket from "../models/Ticket";
 import Tag from "../models/Tag";
@@ -356,39 +357,50 @@ export const report = async (req: Request, res: Response): Promise<Response> => 
 };
 
 export const closeAll = async (req: Request, res: Response): Promise<Response> => {
-  const { companyId } = req.user;
-  const { status }: TicketData = req.body;
-  const io = getIO();
+  const { companyId, id: reqUserId } = req.user;
+  const { status, selectedQueueIds } = req.body as TicketData & { selectedQueueIds?: number[] };
+
+  const whereClause: any = { companyId, status };
+  if (Array.isArray(selectedQueueIds) && selectedQueueIds.length > 0) {
+    const hasNoQueue = selectedQueueIds.includes(0);
+    const numericQueueIds = selectedQueueIds.filter((q) => Number(q) > 0);
+    if (hasNoQueue && numericQueueIds.length > 0) {
+      whereClause.queueId = { [Op.or]: [{ [Op.in]: numericQueueIds }, null] };
+    } else if (hasNoQueue) {
+      whereClause.queueId = null;
+    } else if (numericQueueIds.length > 0) {
+      whereClause.queueId = { [Op.in]: numericQueueIds };
+    }
+  }
 
   const { rows: tickets } = await Ticket.findAndCountAll({
-    where: { companyId: companyId, status: status },
+    where: whereClause,
     order: [["updatedAt", "DESC"]]
   });
 
-  tickets.forEach(async ticket => {
-
-    await ticket.update({
-      status: "closed",
-      useIntegration: false,
-      promptId: null,
-      integrationId: null,
-      unreadMessages: 0
-    })
-
-    const io = getIO();
-    io.to(`${ticket.id}`)
-      .to(`company-${companyId}-${ticket.status}`)
-      .to(`company-${companyId}-notification`)
-      .to(`queue-${ticket.queueId}-${ticket.status}`)
-      .to(`queue-${ticket.queueId}-notification`)
-      .emit(`company-${companyId}-ticket`, {
-        action: "delete",
-        ticketId: ticket.id
+  let closedCount = 0;
+  for (const ticket of tickets) {
+    try {
+      await UpdateTicketService({
+        ticketData: {
+          status: "closed",
+          userId: ticket.userId || (reqUserId ? Number(reqUserId) : null),
+          useIntegration: false,
+          promptId: null,
+          integrationId: null,
+          flowStopped: null,
+          flowWebhook: false
+        },
+        ticketId: ticket.id,
+        companyId
       });
+      closedCount++;
+    } catch (err) {
+      // Continuar cerrando el resto aunque falle un ticket individual
+    }
+  }
 
-  });
-
-  return res.status(200).json();
+  return res.status(200).json({ closedCount });
 };
 
 export const updateBotMode = async (req: Request, res: Response): Promise<Response> => {
