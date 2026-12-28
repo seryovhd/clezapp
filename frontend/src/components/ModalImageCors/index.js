@@ -10,8 +10,10 @@ import {
 import {
   Close as CloseIcon,
   GetApp as DownloadIcon,
-  PlayCircleOutline as PlayCircleOutlineIcon
+  PlayCircleOutline as PlayCircleOutlineIcon,
+  FileCopyOutlined as CopyIcon
 } from "@material-ui/icons";
+import { toast } from "react-toastify";
 import api from "../../services/api";
 
 const useStyles = makeStyles(theme => {
@@ -193,6 +195,7 @@ const ModalImageCors = ({
   const [isValidUrl, setIsValidUrl] = useState(true);
   const [fallbackToOriginal, setFallbackToOriginal] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isCopying, setIsCopying] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
 
   const isVideo = mediaType === "video";
@@ -248,6 +251,60 @@ const ModalImageCors = ({
       window.open(imageUrl, "_blank");
     } finally {
       setIsDownloading(false);
+    }
+  };
+
+  const handleCopyImage = async (e) => {
+    if (e) e.preventDefault();
+    if (!imageUrl || isCopying) return;
+
+    if (!navigator.clipboard || typeof window.ClipboardItem === "undefined") {
+      toast.info("Usa clic derecho > Copiar imagen sobre la imagen.");
+      return;
+    }
+
+    try {
+      setIsCopying(true);
+      const response = await api.get(imageUrl, { responseType: "blob" });
+      const blob = new Blob([response.data], {
+        type: response.headers["content-type"] || "image/png"
+      });
+
+      const pngBlob = blob.type === "image/png"
+        ? blob
+        : await new Promise((resolve, reject) => {
+            const img = new Image();
+            const objUrl = window.URL.createObjectURL(blob);
+            img.onload = () => {
+              try {
+                const canvas = document.createElement("canvas");
+                canvas.width = img.naturalWidth || img.width;
+                canvas.height = img.naturalHeight || img.height;
+                const ctx = canvas.getContext("2d");
+                ctx.drawImage(img, 0, 0);
+                canvas.toBlob((out) => {
+                  window.URL.revokeObjectURL(objUrl);
+                  if (out) resolve(out);
+                  else reject(new Error("No se pudo convertir a PNG"));
+                }, "image/png");
+              } catch (err) {
+                window.URL.revokeObjectURL(objUrl);
+                reject(err);
+              }
+            };
+            img.onerror = () => {
+              window.URL.revokeObjectURL(objUrl);
+              reject(new Error("Error cargando imagen"));
+            };
+            img.src = objUrl;
+          });
+
+      await navigator.clipboard.write([new window.ClipboardItem({ "image/png": pngBlob })]);
+      toast.success("Imagen copiada al portapapeles");
+    } catch (err) {
+      toast.error("No se pudo copiar automáticamente; usa clic derecho > Copiar imagen");
+    } finally {
+      setIsCopying(false);
     }
   };
 
@@ -316,6 +373,7 @@ const ModalImageCors = ({
       <Dialog
         open={modalOpen}
         onClose={handleCloseModal}
+        onContextMenu={(e) => e.stopPropagation()}
         maxWidth={false}
         BackdropProps={{
           className: classes.dialogBackdrop
@@ -329,6 +387,24 @@ const ModalImageCors = ({
             {getMediaLabel()}
           </Typography>
           <div className={classes.dialogActions}>
+            {!isVideo && !isVideoSticker && (
+              <Tooltip title={isCopying ? "Copiando..." : "Copiar imagen al portapapeles"}>
+                <span>
+                  <IconButton
+                    onClick={handleCopyImage}
+                    disabled={isCopying}
+                    className={classes.headerIconButton}
+                    size="small"
+                  >
+                    {isCopying ? (
+                      <CircularProgress size={16} style={{ color: "#fff" }} />
+                    ) : (
+                      <CopyIcon fontSize="small" />
+                    )}
+                  </IconButton>
+                </span>
+              </Tooltip>
+            )}
             <Tooltip title={isDownloading ? "Descargando..." : "Descargar archivo original"}>
               <span>
                 <IconButton
