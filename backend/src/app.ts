@@ -79,7 +79,6 @@ app.use(
 
 app.use(cookieParser());
 app.use(compression());
-app.use(express.json());
 app.use("/public", (req, res, next) => {
   if (req.query.thumb === "1" || req.query.thumb === "true") {
     return handleMediaThumbnail(req, res, next);

@@ -3,22 +3,12 @@ import { BrowserRouter, Switch } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
 
 import LoggedInLayout from "../layout";
+// Módulos operativos principales (Carga directa instantánea a 0ms)
 import Dashboard from "../pages/Dashboard/";
 import TicketResponsiveContainer from "../pages/TicketResponsiveContainer";
 import Signup from "../pages/Signup/";
 import Login from "../pages/Login/";
 import ForgetPassword from "../pages/ForgetPassWord/";
-
-// Módulos operativos de alta frecuencia (Carga directa instantánea a 0ms sin loading)
-import Connections from "../pages/Connections/";
-import SettingsCustom from "../pages/SettingsCustom/";
-import Users from "../pages/Users";
-import Contacts from "../pages/Contacts/";
-import Queues from "../pages/Queues/";
-import Tags from "../pages/Tags/";
-import QuickMessages from "../pages/QuickMessages/";
-import Kanban from "../pages/Kanban";
-import Chat from "../pages/Chat";
 
 import { ForwardMessageProvider } from "../context/ForwarMessage/ForwardMessageContext";
 import { AuthProvider } from "../context/Auth/AuthContext";
@@ -26,7 +16,16 @@ import { TicketsContextProvider } from "../context/Tickets/TicketsContext";
 import { WhatsAppsProvider } from "../context/WhatsApp/WhatsAppsContext";
 import Route from "./Route";
 
-// Módulos administrativos y de uso esporádico (Carga perezosa Code-Splitting para aligerar la app)
+// Módulos secundarios y administrativos (Code-Splitting para acelerar carga inicial)
+const Connections = lazy(() => import("../pages/Connections/"));
+const SettingsCustom = lazy(() => import("../pages/SettingsCustom/"));
+const Users = lazy(() => import("../pages/Users"));
+const Contacts = lazy(() => import("../pages/Contacts/"));
+const Queues = lazy(() => import("../pages/Queues/"));
+const Tags = lazy(() => import("../pages/Tags/"));
+const QuickMessages = lazy(() => import("../pages/QuickMessages/"));
+const Kanban = lazy(() => import("../pages/Kanban"));
+const Chat = lazy(() => import("../pages/Chat"));
 const Financeiro = lazy(() => import("../pages/Financeiro/"));
 const MessagesAPI = lazy(() => import("../pages/MessagesAPI/"));
 const Helps = lazy(() => import("../pages/Helps/"));
@@ -67,8 +66,7 @@ const Routes = () => {
           <Switch>
             <Route exact path="/login" component={Login} />
             <Route exact path="/signup" component={Signup} />
-			<Route exact path="/forgetpsw" component={ForgetPassword} /> 
-            {/* <Route exact path="/create-company" component={Companies} /> */}
+			<Route exact path="/forgetpsw" component={ForgetPassword} />
             <WhatsAppsProvider>
               <LoggedInLayout>
                 <Route exact path="/" component={Dashboard} isPrivate />
@@ -110,13 +108,7 @@ const Routes = () => {
                 <Route exact path="/prompts" component={Prompts} isPrivate />
 				<Route exact path="/LogLauncher" component={LogLauncher} isPrivate />
                 <Route exact path="/queue-integration" component={QueueIntegration} isPrivate />
-					{/*<Route exact path="/kanban-schedules" component={kanbanSchedules} isPrivate />*/}
-                <Route
-                  exact
-                  path="/messages-api"
-                  component={MessagesAPI}
-                  isPrivate
-                />
+                <Route exact path="/messages-api" component={MessagesAPI} isPrivate />
                 <Route
                   exact
                   path="/settings"

@@ -153,11 +153,11 @@ const handleFacebookMessage = async (
   ticket: Ticket,
   body: string,
   quotedMsg: Message | undefined,
-  medias: Express.Multer.File[],
-  mediaUrl: string | undefined,
-  mediaType: string | undefined,
+  _medias: Express.Multer.File[],
+  _mediaUrl: string | undefined,
+  _mediaType: string | undefined,
   companyId: number,
-  userId: number,
+  _userId: number,
   isPrivate?: boolean
 ): Promise<void> => {
   if (isPrivate) {
@@ -165,19 +165,7 @@ const handleFacebookMessage = async (
     return;
   }
 
-  if (medias && medias.length > 0) {
-    await Promise.all(
-      medias.map(async (media: Express.Multer.File) => {
-        const fileMediaUrl = `${process.env.BACKEND_URL}/public/company${companyId}/${media.filename}`;
-        const fileMediaType = getMediaTypeFromFile(media.mimetype);
-        throw new AppError("ERR_FACEBOOK_NOT_AVAILABLE - Esta funcionalidad no está disponible en esta edición", 501);
-      })
-    );
-  } else if (mediaUrl && mediaType) {
-    throw new AppError("ERR_FACEBOOK_NOT_AVAILABLE - Esta funcionalidad no está disponible en esta edición", 501);
-  } else {
-    throw new AppError("ERR_FACEBOOK_NOT_AVAILABLE - Esta funcionalidad no está disponible en esta edición", 501);
-  }
+  throw new AppError("ERR_FACEBOOK_NOT_AVAILABLE - Esta funcionalidad no está disponible en esta edición", 501);
 };
 
 /**

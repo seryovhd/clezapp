@@ -161,12 +161,12 @@ const normalizeLidJid = (msg: proto.IWebMessageInfo): string => {
   const msgWithAny = msg as any;
 
   if (msg.key.remoteJid?.endsWith('@lid') && msgWithAny.key?.remoteJidAlt) {
-    console.log(`Normalizando LID: ${msg.key.remoteJid} -> ${msgWithAny.key.remoteJidAlt}`);
+    logger.debug(`Normalizando LID: ${msg.key.remoteJid} -> ${msgWithAny.key.remoteJidAlt}`);
     return msgWithAny.key.remoteJidAlt;
   }
 
   if (msgWithAny.key?.senderPn) {
-    console.log(`Usando senderPn: ${msgWithAny.key.senderPn}`);
+    logger.debug(`Usando senderPn: ${msgWithAny.key.senderPn}`);
     return msgWithAny.key.senderPn;
   }
 
@@ -822,7 +822,7 @@ const getSenderMessage = (
 
   if (msgWithAny.key?.senderPn) {
     senderId = msgWithAny.key.senderPn;
-    console.log(`Normalizando senderId con senderPn: ${senderId}`);
+    logger.debug(`Normalizando senderId con senderPn: ${senderId}`);
   }
 
   return senderId && jidNormalizedUser(senderId);
@@ -837,7 +837,7 @@ const getContactMessage = async (msg: proto.IWebMessageInfo, wbot: Session) => {
 
   if (msgWithAny.key?.senderPn) {
     senderId = msgWithAny.key.senderPn;
-    console.log(`Normalizando senderId con senderPn: ${senderId}`);
+    logger.debug(`Normalizando senderId con senderPn: ${senderId}`);
   }
 
   const rawNumber = normalizedJid.replace(/\D/g, "");
@@ -1664,11 +1664,11 @@ const verifyQueue = async (
   }
 
   const selectedOption = getBodyMessage(msg);
-  console.log("Mensaje recibido del usuario:", selectedOption);
-  console.log("Lista de filas disponibles:", queues.map((q, idx) => ({ index: idx + 1, name: q.name })));
+  logger.debug("Mensaje recibido del usuario:", selectedOption);
+  logger.debug("Lista de filas disponibles:", queues.map((q, idx) => ({ index: idx + 1, name: q.name })));
 
   const choosenQueue = queues[+selectedOption - 1];
-  console.log("Queue seleccionada:", choosenQueue ? choosenQueue.name : "Ninguna (input inválido)");
+  logger.debug("Queue seleccionada:", choosenQueue ? choosenQueue.name : "Ninguna (input inválido)");
 
   const buttonActive = await Setting.findOne({
     where: {
@@ -1701,7 +1701,7 @@ const verifyQueue = async (
     if (choosenQueue?.options && !contact.disableBot) {
       chatbot = choosenQueue.options.length > 0;
     }
-    console.log("Se va a asignar la fila:", {
+    logger.debug("Se va a asignar la fila:", {
       queueId: choosenQueue.id,
       chatbot,
       ticketId: ticket.id
@@ -1815,8 +1815,8 @@ const verifyQueue = async (
       }
     }
   } else {
-    console.log("No se eligió una opción válida de fila. Se recibió:", selectedOption);
-    console.log("Se ejecutará botText (menú de opciones por texto)");
+    logger.debug("No se eligió una opción válida de fila. Se recibió:", selectedOption);
+    logger.debug("Se ejecutará botText (menú de opciones por texto)");
 
     if (
       maxUseBotQueues &&
@@ -1855,7 +1855,7 @@ const verifyQueue = async (
       return botText();
     }
   }
-  console.log("Fila asignada en verifyQueue:", {
+  logger.debug("Fila asignada en verifyQueue:", {
     queueId: ticket.queueId,
     integrationId: ticket.integrationId,
     useIntegration: ticket.useIntegration
@@ -2012,7 +2012,7 @@ const handleChartbot = async (
       { model: Contact, as: "contact" }
     ]
   });
-  console.log("QUEUE AFTER RELOAD:", ticket.queue);
+  logger.debug("QUEUE AFTER RELOAD:", ticket.queue);
 
   if (!isNil(queue) && isNil(ticket.queueOptionId)) {
     const queueOptions = await QueueOption.findAll({
@@ -2245,7 +2245,7 @@ const flowbuilderIntegration = async (
 
   if (!msg.key.fromMe && ticket.status === "closed") {
 
-    console.log("===== CHANGE =====");
+    logger.debug("===== CHANGE =====");
     await ticket.update({ status: "pending" });
     await ticket.reload({
       include: [
@@ -2303,7 +2303,7 @@ const flowbuilderIntegration = async (
         name: contact.name,
         email: contact.email
       };
-      console.log("LLAMADA 2 - LINEA 1825");
+      logger.debug("LLAMADA 2 - LINEA 1825");
       await ActionsWebhookService(
         whatsapp.id,
         whatsapp.flowIdWelcome,
@@ -2352,7 +2352,7 @@ const flowbuilderIntegration = async (
         name: contact.name,
         email: contact.email
       };
-      console.log("LLAMADA 2 - LINEA 1880");
+      logger.debug("LLAMADA 2 - LINEA 1880");
       await ActionsWebhookService(
         whatsapp.id,
         whatsapp.flowIdNotPhrase,
@@ -2387,9 +2387,9 @@ const flowbuilderIntegration = async (
       name: contact.name,
       email: contact.email
     };
-    console.log("LLAMADA 2 - LINEA 1918");
+    logger.debug("LLAMADA 2 - LINEA 1918");
     if (!ticket.flowWebhook && ticket.flowStopped !== "0") {
-      console.log("LLAMADA 2 - Iniciando nuevo flujo desde campaign");
+      logger.debug("LLAMADA 2 - Iniciando nuevo flujo desde campaign");
       await ActionsWebhookService(
         whatsapp.id,
         flowDispar.flowId,
@@ -2406,8 +2406,8 @@ const flowbuilderIntegration = async (
         msg
       );
     } else {
-      console.log("Flujo ya activo o completado, no ejecutar desde campaign");
-      console.log("Estado:", {
+      logger.debug("Flujo ya activo o completado, no ejecutar desde campaign");
+      logger.debug("Estado:", {
         flowWebhook: ticket.flowWebhook,
         flowStopped: ticket.flowStopped,
         lastFlowId: ticket.lastFlowId
@@ -2433,7 +2433,7 @@ const flowbuilderIntegration = async (
       });
 
       if (!flow) {
-        console.log("No se encontró el flujo con ID:", ticket.flowStopped);
+        logger.debug("No se encontró el flujo con ID:", ticket.flowStopped);
         return;
       }
 
@@ -2450,7 +2450,7 @@ const flowbuilderIntegration = async (
         email: contact.email
       };
 
-      console.log("LLAMADA 2 - Continuando flujo existente");
+      logger.debug("LLAMADA 2 - Continuando flujo existente");
       await ActionsWebhookService(
         whatsapp.id,
         parseInt(ticket.flowStopped),
@@ -2468,7 +2468,7 @@ const flowbuilderIntegration = async (
       );
     }
   } else if (ticket.flowStopped === "0") {
-    console.log("Flujo ya completado, no ejecutar ActionsWebhookService");
+    logger.debug("Flujo ya completado, no ejecutar ActionsWebhookService");
     return;
   }
 };
@@ -2493,8 +2493,8 @@ export const handleMessageIntegration = async (
   if (contact?.disableBot || ticket.contact?.disableBot) {
     return;
   }
-  console.log("handleMessageIntegration llamado - Tipo:", queueIntegration?.type);
-  console.log("Ticket state:", {
+  logger.debug("handleMessageIntegration llamado - Tipo:", queueIntegration?.type);
+  logger.debug("Ticket state:", {
     id: ticket.id,
     flowWebhook: ticket.flowWebhook,
     lastFlowId: ticket.lastFlowId,
@@ -2517,7 +2517,7 @@ export const handleMessageIntegration = async (
           if (error) {
             throw new Error(error);
           } else {
-            console.log("1234", response.body);
+            logger.debug("1234", response.body);
           }
         });
       } catch (error) {
@@ -2525,7 +2525,7 @@ export const handleMessageIntegration = async (
       }
     }
   } else if (queueIntegration.type === "typebot") {
-    console.log("entrou no typebot");
+    logger.debug("entrou no typebot");
     await typebotListener({ ticket, msg, wbot, typebot: queueIntegration });
   } else if (queueIntegration.type === "flowbuilder") {
     if (!isMenu) {
@@ -2599,7 +2599,7 @@ const flowBuilderQueue = async (
   ) {
     return;
   }
-  console.log("LLAMADA 2 - LINEA 2122");
+  logger.debug("LLAMADA 2 - LINEA 2122");
   await ActionsWebhookService(
     whatsapp.id,
     parseInt(ticket.flowStopped),
@@ -2644,7 +2644,7 @@ const handleMessage = async (
     msg.messageStubType === WAMessageStubType.REVOKE;
 
   if (isRevokeMessage) {
-    console.log("🔍 [DELETE] Mensaje eliminado detectado:", {
+    logger.debug("🔍 [DELETE] Mensaje eliminado detectado:", {
       protocolType: msg.message?.protocolMessage?.type,
       messageStubType: msg.messageStubType,
       key: msg.message?.protocolMessage?.key
@@ -2653,11 +2653,11 @@ const handleMessage = async (
     const deletedMsgId = msg.message?.protocolMessage?.key?.id;
 
     if (!deletedMsgId) {
-      console.log("⚠️ [DELETE] No se encontró el ID del mensaje eliminado en protocolMessage.key.id");
+      logger.debug("⚠️ [DELETE] No se encontró el ID del mensaje eliminado en protocolMessage.key.id");
       return;
     }
 
-    console.log("🔍 [DELETE] Buscando mensaje con ID:", deletedMsgId);
+    logger.debug("🔍 [DELETE] Buscando mensaje con ID:", deletedMsgId);
 
     const deletedMsg = await Message.findOne({
       where: { id: deletedMsgId },
@@ -2672,7 +2672,7 @@ const handleMessage = async (
     });
 
     if (deletedMsg) {
-      console.log("✅ [DELETE] Mensaje encontrado en BD:", {
+      logger.debug("✅ [DELETE] Mensaje encontrado en BD:", {
         id: deletedMsg.id,
         body: deletedMsg.body,
         ticketId: deletedMsg.ticketId
@@ -2709,12 +2709,12 @@ const handleMessage = async (
             message: deletedMsg
           });
 
-        console.log("✅ Mensaje marcado como eliminado y notificado al frontend:", deletedMsgId);
+        logger.debug("✅ Mensaje marcado como eliminado y notificado al frontend:", deletedMsgId);
       } else {
-        console.log("⚠️ Mensaje marcado como eliminado pero no se encontró el ticket:", deletedMsgId);
+        logger.debug("⚠️ Mensaje marcado como eliminado pero no se encontró el ticket:", deletedMsgId);
       }
     } else {
-      console.log("⚠️ No se encontró el mensaje a eliminar:", deletedMsgId);
+      logger.debug("⚠️ No se encontró el mensaje a eliminar:", deletedMsgId);
     }
 
     return;
@@ -2730,7 +2730,7 @@ const handleMessage = async (
 
   if (isSecretEdit && secretEnc?.targetMessageKey?.id) {
     const targetMsgId = secretEnc.targetMessageKey.id;
-    console.log("🔐 [SECRET EDIT] Mensaje cifrado editado detectado:", {
+    logger.debug("🔐 [SECRET EDIT] Mensaje cifrado editado detectado:", {
       targetMsgId,
       remoteJid: msg.key.remoteJid,
       addressingMode: (msg.key as any).addressingMode
@@ -2802,7 +2802,7 @@ const handleMessage = async (
           decoded.extendedTextMessage?.text ||
           "";
 
-        console.log(`🔓 [SECRET EDIT] Descifrado exitoso para mensaje ${targetMsgId}: "${editedContent}"`);
+        logger.debug(`🔓 [SECRET EDIT] Descifrado exitoso para mensaje ${targetMsgId}: "${editedContent}"`);
 
         if (editedContent) {
           const targetCompanyId = targetMsg.companyId || companyId;
@@ -2858,14 +2858,14 @@ const handleMessage = async (
                 ticket
               });
 
-            console.log(`✅ [SECRET EDIT] Mensaje ${targetMsgId} actualizado y notificado a toda la plataforma.`);
+            logger.debug(`✅ [SECRET EDIT] Mensaje ${targetMsgId} actualizado y notificado a toda la plataforma.`);
           }
         }
       } else {
-        console.log(`⚠️ [SECRET EDIT] No se pudo descifrar el contenido para el mensaje ${targetMsgId}`);
+        logger.debug(`⚠️ [SECRET EDIT] No se pudo descifrar el contenido para el mensaje ${targetMsgId}`);
       }
     } else {
-      console.log(`⚠️ [SECRET EDIT] Mensaje original no encontrado en BD: ${targetMsgId}`);
+      logger.debug(`⚠️ [SECRET EDIT] Mensaje original no encontrado en BD: ${targetMsgId}`);
     }
     return;
   }
@@ -2876,7 +2876,7 @@ const handleMessage = async (
   if (editInfo) {
     const { targetMsgId, editedContent } = editInfo;
 
-    console.log("✏️ [EDIT] Mensaje editado detectado:", {
+    logger.debug("✏️ [EDIT] Mensaje editado detectado:", {
       targetMsgId,
       editedContent,
       key: msg.key
@@ -2949,10 +2949,10 @@ const handleMessage = async (
               ticket
             });
 
-          console.log(`✅ Mensaje ${targetMsgId} actualizado con texto editado y notificado globalmente.`);
+          logger.debug(`✅ Mensaje ${targetMsgId} actualizado con texto editado y notificado globalmente.`);
         }
       } else {
-        console.log(`⚠️ No se encontró el mensaje original a editar con ID: ${targetMsgId}`);
+        logger.debug(`⚠️ No se encontró el mensaje original a editar con ID: ${targetMsgId}`);
       }
     }
     return;
@@ -2994,7 +2994,7 @@ const handleMessage = async (
     const bodyMessage = getBodyMessage(msg);
     const msgType = getTypeMessage(msg);
     const detectedMediaType = detectMediaTypeFromMessage(msg);
-    console.log("Tipo de mensaje detectado automáticamente:", detectedMediaType);
+    logger.debug("Tipo de mensaje detectado automáticamente:", detectedMediaType);
     const viewOnceInfo = getViewOnceInfo(msg);
     const hasMedia = Boolean(
       msg.message?.audioMessage ||
@@ -3271,17 +3271,17 @@ const handleMessage = async (
       companyId,
       groupContact
     );
-    console.log(`TICKET ${ticket.id} | Contacto: ${contact.name} (${contact.number}) | Tipo: ${detectedMediaType} | Estado: ${ticket.status}`);
+    logger.debug(`TICKET ${ticket.id} | Contacto: ${contact.name} (${contact.number}) | Tipo: ${detectedMediaType} | Estado: ${ticket.status}`);
     if (!msg.key.fromMe && ticket.autoCloseAt) {
       await ticket.update({ autoCloseAt: null, autoCloseUserId: null });
     }
     if (msg.key.fromMe && ticket?.flowWebhook) {
-      console.log('Mensaje del bot, ignorando procesamiento de flujo');
+      logger.debug('Mensaje del bot, ignorando procesamiento de flujo');
       return;
     }
 
     if (!ticket) {
-      console.log("Ticket nulo (grupo bloqueado por configuración).");
+      logger.debug("Ticket nulo (grupo bloqueado por configuración).");
       return;
     }
     if (ticket.unreadMessages !== unreadMessages) {
@@ -3325,7 +3325,7 @@ const handleMessage = async (
       }
     } catch (e) {
       Sentry.captureException(e);
-      console.log("e1222: ", e);
+      logger.debug("e1222: ", e);
     }
 
     try {
@@ -3334,7 +3334,7 @@ const handleMessage = async (
       });
     } catch (e) {
       Sentry.captureException(e);
-      console.log("e1232: ", e);
+      logger.debug("e1232: ", e);
     }
 
     if (hasMedia) {
@@ -3539,7 +3539,7 @@ const handleMessage = async (
       }
     } catch (e) {
       Sentry.captureException(e);
-      console.log("e1246: ", e);
+      logger.debug("e1246: ", e);
     }
 
     const flow = await FlowBuilderModel.findOne({
@@ -3577,8 +3577,8 @@ const handleMessage = async (
     if (ticket.flowWebhook === false &&
       !ticket.lastFlowId &&
       ticket.flowStopped) {
-      console.log("BLOQUEO ACTIVADO: Flujo ya finalizado, ignorando mensaje del usuario");
-      console.log("Estado del ticket:", {
+      logger.debug("BLOQUEO ACTIVADO: Flujo ya finalizado, ignorando mensaje del usuario");
+      logger.debug("Estado del ticket:", {
         flowWebhook: ticket.flowWebhook,
         lastFlowId: ticket.lastFlowId,
         flowStopped: ticket.flowStopped,
@@ -3605,10 +3605,10 @@ const handleMessage = async (
         const typebotData = nodeSelected?.data?.typebotIntegration as unknown as IOpenAi;
         const answerKey = typebotData?.answerKey || "";
 
-        console.log("RESPUESTA RECIBIDA EN QUESTION:");
-        console.log("Mensaje del usuario:", body);
-        console.log("Tipo de medio detectado:", mediaType);
-        console.log("Clave para guardar:", answerKey);
+        logger.debug("RESPUESTA RECIBIDA EN QUESTION:");
+        logger.debug("Mensaje del usuario:", body);
+        logger.debug("Tipo de medio detectado:", mediaType);
+        logger.debug("Clave para guardar:", answerKey);
 
         const currentDataWebhook = ticket.dataWebhook as any || {};
         let responseValue = body;
@@ -3620,7 +3620,7 @@ const handleMessage = async (
             const fullImageUrl = `${backendUrl}/${mediaUrl}`;
 
             responseValue = fullImageUrl;
-            console.log("Imagen guardada con URL completa:", fullImageUrl);
+            logger.debug("Imagen guardada con URL completa:", fullImageUrl);
           } catch (error) {
             console.error("Error guardando imagen:", error);
             responseValue = "image";
@@ -3639,25 +3639,25 @@ const handleMessage = async (
           }
         };
 
-        console.log("Nuevo dataWebhook:", dataWebhook);
+        logger.debug("Nuevo dataWebhook:", dataWebhook);
 
         await ticket.update({
           dataWebhook: dataWebhook
         });
 
         const nextConnection = connections.find(c => c.source === nodeSelected.id);
-        console.log("Conexión siguiente:", nextConnection);
+        logger.debug("Conexión siguiente:", nextConnection);
 
         if (!nextConnection) {
-          console.log("No hay conexión desde el nodo question");
+          logger.debug("No hay conexión desde el nodo question");
           return;
         }
 
         const nextNode = nodes.find(n => n.id === nextConnection.target);
-        console.log("Nodo siguiente:", nextNode?.type, nextNode?.id);
+        logger.debug("Nodo siguiente:", nextNode?.type, nextNode?.id);
 
         if (!nextNode) {
-          console.log("No se encontró el nodo siguiente");
+          logger.debug("No se encontró el nodo siguiente");
           return;
         }
 
@@ -3666,7 +3666,7 @@ const handleMessage = async (
           dataWebhook: dataWebhook
         });
 
-        console.log("Ticket actualizado:", {
+        logger.debug("Ticket actualizado:", {
           lastFlowId: nextNode.id,
           dataWebhookVariables: dataWebhook.variables
         });
@@ -3677,7 +3677,7 @@ const handleMessage = async (
           email: contact.email
         };
 
-        console.log("LLAMADA 1 - Desde nodo question");
+        logger.debug("LLAMADA 1 - Desde nodo question");
         await ActionsWebhookService(
           whatsapp.id,
           parseInt(ticket.flowStopped),
@@ -3891,7 +3891,7 @@ const handleMessage = async (
           { model: Queue, as: "queue" }
         ]
       });
-      console.log("Integración corregida:", ticket.integrationId);
+      logger.debug("Integración corregida:", ticket.integrationId);
     }
 
     if (
@@ -3997,7 +3997,7 @@ const handleMessage = async (
       if (ticket.queue &&
         ticket.queue.integrationId &&
         !ticket.useIntegration) {
-        console.log("ENTRO AL BOT (nuevo ticket con integración después de verifyQueue)");
+        logger.debug("ENTRO AL BOT (nuevo ticket con integración después de verifyQueue)");
 
         const integrations = await ShowQueueIntegrationService(
           ticket.queue.integrationId,
@@ -4043,7 +4043,7 @@ const handleMessage = async (
     });
 
     if (ticket.flowWebhook === false || ticket.flowStopped === "0") {
-      console.log("Flujo completamente finalizado");
+      logger.debug("Flujo completamente finalizado");
       return;
     }
 
@@ -4129,7 +4129,7 @@ const handleMessage = async (
       }
     } catch (e) {
       Sentry.captureException(e);
-      console.log("e1438: ", e);
+      logger.debug("e1438: ", e);
     }
 
     if (
@@ -4182,7 +4182,7 @@ const handleMessage = async (
     }
 
   } catch (err) {
-    console.log("e17645: ", err);
+    logger.debug("e17645: ", err);
     Sentry.captureException(err);
     logger.error(`Error handling whatsapp message: Err: ${err}`);
   }
@@ -4278,7 +4278,7 @@ const filterMessages = (msg: WAMessage): boolean => {
     ] as number[];
 
     if (ignoredStubTypes.includes(msg.messageStubType as number)) {
-      console.log("Filtrado por stubType en filterMessages:", msg.messageStubType);
+      logger.debug("Filtrado por stubType en filterMessages:", msg.messageStubType);
       return false;
     }
   }
@@ -4292,7 +4292,7 @@ const wbotMessageListener = async (
   try {
     wbot.ev.on("connection.update", (update) => {
       if (update.connection === "close") {
-        console.log("Conexión cerrada");
+        logger.debug("Conexión cerrada");
       }
     });
 
@@ -4444,11 +4444,11 @@ const wbotMessageListener = async (
             });
 
             if (!messageExists) {
-              console.log(`Procesando mensaje nuevo: ${message.key.id} para JID: ${message.key.remoteJid}`);
+              logger.debug(`Procesando mensaje nuevo: ${message.key.id} para JID: ${message.key.remoteJid}`);
               await handleMessage(message, wbot, companyId);
               await verifyCampaignMessageAndCloseTicket(message, companyId);
             } else {
-              console.log(`Mensaje ya existe: ${message.key.id}, saltando...`);
+              logger.debug(`Mensaje ya existe: ${message.key.id}, saltando...`);
             }
           } catch (error) {
             console.error(`Error procesando mensaje ${message.key.id}:`, error);
@@ -4488,7 +4488,7 @@ const wbotMessageListener = async (
               editedMsg.videoMessage?.caption ||
               (typeof editedMsg === "string" ? editedMsg : "");
 
-            console.log("✏️ [BAILEYS messages.update] Edición de mensaje detectada:", {
+            logger.debug("✏️ [BAILEYS messages.update] Edición de mensaje detectada:", {
               targetMsgId,
               editedContent,
               remoteJid: message.key?.remoteJid
@@ -4561,10 +4561,10 @@ const wbotMessageListener = async (
                       ticket
                     });
 
-                  console.log(`✅ [BAILEYS messages.update] Mensaje ${targetMsgId} actualizado y notificado a la interfaz.`);
+                  logger.debug(`✅ [BAILEYS messages.update] Mensaje ${targetMsgId} actualizado y notificado a la interfaz.`);
                 }
               } else {
-                console.log(`⚠️ [BAILEYS messages.update] Mensaje original no encontrado con ID: ${targetMsgId}`);
+                logger.debug(`⚠️ [BAILEYS messages.update] Mensaje original no encontrado con ID: ${targetMsgId}`);
               }
             }
           }

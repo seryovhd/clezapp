@@ -163,7 +163,6 @@ const messages = {
 			expiresInactiveMessage: "Inactivity closure message",
 			greetingMessage: "Greeting message",
 			complationMessage: "Completion message",
-			sendIdQueue: "Queue",
 		  },
 		  buttons: {
 			okAdd: "Add",
@@ -186,15 +185,10 @@ const messages = {
 			deleteTitle: "Delete ",
 			deleteAllTitle: "Delete All",
 			importTitle: "Import contacts",
+			importTitlte: "Import contacts",
 			deleteMessage: "Are you sure you want to delete this contact? All related tickets will be lost.",
 			deleteAllMessage: "Are you sure you want to delete all contacts? All related tickets will be lost.",
 			importMessage: "Do you want to import all contacts from your phone?",
-		  },
-		  confirmationModal:{
-			importTitlte: "Import contacts",
-			importMessage: "This action will import contacts saved in your WhatsApp address book. Some models may not allow this functionality or according to your privacy settings! Check the result within 1 hour.",
-			deleteTitle:"Delete",
-			deleteMessage:"Are you sure you want to delete this contact? All related tickets will be lost.",
 		  },
 		  buttons: {
 			import: "Import Contacts",

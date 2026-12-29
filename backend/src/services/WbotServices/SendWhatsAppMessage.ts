@@ -73,6 +73,34 @@ const finalizePendingMessage = async (
   dataJson?: string
 ): Promise<void> => {
   try {
+    // Emitir el reemplazo (reloj -> check) de inmediato en memoria sin esperar el UPDATE/SELECT en BD
+    try {
+      const io = getIO();
+      io.to(String(ticket.id))
+        .to(`company-${ticket.companyId}-mainchannel`)
+        .emit(`company-${ticket.companyId}-appMessage`, {
+          action: "replace",
+          oldId: pendingId,
+          message: {
+            id: realMessageId,
+            ticketId: ticket.id,
+            body: formattedText,
+            fromMe: true,
+            read: true,
+            mediaType: "chat",
+            ack: 1,
+            queueId: ticket.queueId,
+            remoteJid,
+            quotedMsgId,
+            companyId: ticket.companyId,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          },
+          ticket,
+          contact: ticket.contact
+        });
+    } catch (e) {}
+
     let updatedCount = 0;
     try {
       const [count] = await Message.update(
@@ -92,23 +120,6 @@ const finalizePendingMessage = async (
     }
 
     if (updatedCount > 0) {
-      const finalMsg = await Message.findByPk(realMessageId, {
-        include: quotedMsgId
-          ? [{ model: Message, as: "quotedMsg", include: ["contact"] }]
-          : []
-      });
-      if (finalMsg) {
-        const io = getIO();
-        io.to(String(ticket.id))
-          .to(`company-${ticket.companyId}-mainchannel`)
-          .emit(`company-${ticket.companyId}-appMessage`, {
-            action: "replace",
-            oldId: pendingId,
-            message: finalMsg,
-            ticket,
-            contact: ticket.contact
-          });
-      }
       return;
     }
 
@@ -330,7 +341,8 @@ const SendWhatsAppMessage = async ({
     }
 
     const formattedText = formatBody(body, ticket.contact);
-    const pendingId = await createPendingMessage(ticket, formattedText, number, quotedMsgIdToSave);
+    // Iniciar pre-guardado ack=0 en paralelo para no retrasar el disparo de wbot.sendMessage
+    const pendingPromise = createPendingMessage(ticket, formattedText, number, quotedMsgIdToSave);
 
     const messagePayload = {
       text: formattedText,
@@ -362,11 +374,13 @@ const SendWhatsAppMessage = async ({
           sentMessage = await sendWithTimeout(undefined);
         }
       } catch (finalSendErr) {
+        const pendingId = await pendingPromise;
         await rollbackPendingMessage(pendingId, ticket);
         throw finalSendErr;
       }
     }
 
+    const pendingId = await pendingPromise;
     const messageId = sentMessage?.key?.id || `wbot_${Date.now()}`;
 
     finalizePendingMessage(

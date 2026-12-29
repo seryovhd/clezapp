@@ -52,7 +52,7 @@ import {
 import api from "../../services/api";
 import { i18n } from "../../translate/i18n";
 import toastError from "../../errors/toastError";
-import QueueSelect from "../QueueSelect";
+import QueueSelectCustom from "../QueueSelectCustom";
 
 const useStyles = makeStyles((theme) => ({
   root: {
@@ -709,7 +709,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                               <Typography variant="subtitle2" style={{ marginTop: 16, marginBottom: 8 }}>
                                 Filas Asignadas
                               </Typography>
-                              <QueueSelect
+                              <QueueSelectCustom
                                 selectedQueueIds={selectedQueueIds}
                                 onChange={(selectedIds) => handleChangeQueue(selectedIds)}
                               />
@@ -749,7 +749,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                                   <Typography variant="subtitle2">
                                     Fila de Transferencia
                                   </Typography>
-                                  <QueueSelect
+                                  <QueueSelectCustom
                                     selectedQueueIds={selectedQueueId}
                                     onChange={(selectedId) => setSelectedQueueId(selectedId)}
                                     multiple={false}
@@ -879,7 +879,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                         <Typography variant="subtitle2" style={{ marginTop: 16, marginBottom: 8 }}>
                           Filas Asignadas
                         </Typography>
-                        <QueueSelect
+                        <QueueSelectCustom
                           selectedQueueIds={selectedQueueIds}
                           onChange={(selectedIds) => handleChangeQueue(selectedIds)}
                         />
@@ -920,7 +920,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                             <Typography variant="subtitle2">
                               Fila de Transferencia
                             </Typography>
-                            <QueueSelect
+                            <QueueSelectCustom
                               selectedQueueIds={selectedQueueId}
                               onChange={(selectedId) => setSelectedQueueId(selectedId)}
                               multiple={false}
