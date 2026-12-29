@@ -638,9 +638,16 @@ const reducer = (state, action) => {
       if (prevMsg.mediaUrl && String(prevMsg.mediaUrl).startsWith("blob:") && incoming.mediaUrl !== prevMsg.mediaUrl) {
         try { URL.revokeObjectURL(prevMsg.mediaUrl); } catch (e) {}
       }
+      const wasPending = Boolean(
+        oldId || prevMsg.isOptimistic || String(prevMsg.id || "").startsWith("pending_")
+      );
       const updated = [...list];
-      updated[idx] = { ...incoming, _renderKey: prevMsg._renderKey || prevMsg.id };
-      return sortMessages(updated);
+      updated[idx] = {
+        ...incoming,
+        createdAt: wasPending ? (prevMsg.createdAt || incoming.createdAt) : incoming.createdAt,
+        _renderKey: prevMsg._renderKey || prevMsg.id,
+      };
+      return wasPending ? updated : sortMessages(updated);
     }
     return sortMessages([...list, incoming]);
   };

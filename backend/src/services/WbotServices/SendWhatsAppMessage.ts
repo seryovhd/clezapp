@@ -26,10 +26,11 @@ const createPendingMessage = async (
   formattedText: string,
   remoteJid: string,
   quotedMsgId?: string
-): Promise<string> => {
+): Promise<{ pendingId: string; createdAt: string }> => {
   const pendingId = `pending_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  let createdAt = new Date().toISOString();
   try {
-    await CreateMessageService({
+    const created = await CreateMessageService({
       messageData: {
         id: pendingId,
         ticketId: ticket.id,
@@ -45,10 +46,13 @@ const createPendingMessage = async (
       companyId: ticket.companyId,
       ticket
     });
+    if (created?.createdAt) {
+      createdAt = new Date(created.createdAt).toISOString();
+    }
   } catch (err) {
     logger.warn("[SendWhatsAppMessage] No se pudo pre-guardar mensaje ack=0:", err);
   }
-  return pendingId;
+  return { pendingId, createdAt };
 };
 
 const emitDeletePending = (ticket: Ticket, pendingId: string): void => {
@@ -70,12 +74,14 @@ const finalizePendingMessage = async (
   formattedText: string,
   remoteJid: string,
   quotedMsgId?: string,
-  dataJson?: string
+  dataJson?: string,
+  originalCreatedAt?: string
 ): Promise<void> => {
   try {
     // Emitir el reemplazo (reloj -> check) de inmediato en memoria sin esperar el UPDATE/SELECT en BD
     try {
       const io = getIO();
+      const ts = originalCreatedAt || new Date().toISOString();
       io.to(String(ticket.id))
         .to(`company-${ticket.companyId}-mainchannel`)
         .emit(`company-${ticket.companyId}-appMessage`, {
@@ -93,8 +99,8 @@ const finalizePendingMessage = async (
             remoteJid,
             quotedMsgId,
             companyId: ticket.companyId,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
+            createdAt: ts,
+            updatedAt: ts
           },
           ticket,
           contact: ticket.contact
@@ -226,7 +232,7 @@ const SendWhatsAppMessage = async ({
       }
 
       const evoRemoteJid = destination.includes("@") ? destination : `${destination}@s.whatsapp.net`;
-      const pendingId = await createPendingMessage(ticket, formattedText, evoRemoteJid, quotedMsgIdToSave);
+      const { pendingId, createdAt: pendingCreatedAt } = await createPendingMessage(ticket, formattedText, evoRemoteJid, quotedMsgIdToSave);
 
       let sentRes: any;
       try {
@@ -265,7 +271,9 @@ const SendWhatsAppMessage = async ({
         ticket,
         formattedText,
         evoRemoteJid,
-        quotedMsgIdToSave
+        quotedMsgIdToSave,
+        undefined,
+        pendingCreatedAt
       ).catch((err) => {
         logger.warn("[Evolution] Error en finalizePendingMessage async:", err);
       });
@@ -374,13 +382,13 @@ const SendWhatsAppMessage = async ({
           sentMessage = await sendWithTimeout(undefined);
         }
       } catch (finalSendErr) {
-        const pendingId = await pendingPromise;
+        const { pendingId } = await pendingPromise;
         await rollbackPendingMessage(pendingId, ticket);
         throw finalSendErr;
       }
     }
 
-    const pendingId = await pendingPromise;
+    const { pendingId, createdAt: pendingCreatedAt } = await pendingPromise;
     const messageId = sentMessage?.key?.id || `wbot_${Date.now()}`;
 
     finalizePendingMessage(
@@ -390,7 +398,8 @@ const SendWhatsAppMessage = async ({
       formattedText,
       number,
       quotedMsgIdToSave,
-      JSON.stringify(sentMessage)
+      JSON.stringify(sentMessage),
+      pendingCreatedAt
     ).catch((err) => {
       logger.warn("[Baileys] Error en finalizePendingMessage async:", err);
     });
