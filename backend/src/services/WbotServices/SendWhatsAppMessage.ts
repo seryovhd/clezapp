@@ -197,7 +197,7 @@ const SendWhatsAppMessage = async ({
     if (isEvolution) {
       const destination = await getDestinationJid(ticket);
 
-      console.log("🚀 [Evolution API] Enviando mensaje de texto al destino:", destination);
+      logger.debug(`🚀 [Evolution API] Enviando mensaje de texto al destino: ${destination}`);
       const formattedText = formatBody(body, ticket.contact);
 
       let quotedPayload: any = undefined;
@@ -290,7 +290,7 @@ const SendWhatsAppMessage = async ({
     const wbot = await GetTicketWbot(ticket);
     const number = await getDestinationJid(ticket, wbot);
 
-    console.log("🔢 BOT PARA NÚMERO", number);
+    logger.debug(`🔢 BOT PARA NÚMERO ${number}`);
 
     if (quotedMsg) {
       quotedMsgIdToSave = quotedMsg.id;
@@ -418,7 +418,7 @@ const SendWhatsAppMessage = async ({
 
   } catch (err: any) {
     Sentry.captureException(err);
-    console.log("❌ ERROR (SendWhatsAppMessage): ", err);
+    logger.error("❌ ERROR (SendWhatsAppMessage): ", err);
 
     if (err.message?.includes("ERR_BUSINESS_API_TOKEN_EXPIRED")) {
       throw new AppError("ERR_BUSINESS_API_TOKEN_EXPIRED", 400);

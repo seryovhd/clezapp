@@ -4220,7 +4220,11 @@ const handleMsgAck = async (
     });
 
     if (!messageToUpdate) return;
-    await messageToUpdate.update({ ack: chat });
+    const nextAck = Number(chat || 0);
+    const currentAck = Number(messageToUpdate.ack || 0);
+    if (nextAck <= currentAck) return;
+
+    await messageToUpdate.update({ ack: nextAck });
     io.to(messageToUpdate.ticketId.toString()).emit(
       `company-${messageToUpdate.companyId}-appMessage`,
       {

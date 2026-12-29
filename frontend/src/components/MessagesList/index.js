@@ -628,10 +628,18 @@ const reducer = (state, action) => {
         const isPending = m.isOptimistic || String(m.id || "").startsWith("pending_");
         if (!isPending) return false;
         if (m.mediaType && m.mediaType !== "chat" && incoming.mediaType === m.mediaType) {
+          const prevBody = String(m.body || "").trim();
+          const incBody = String(incoming.body || "").trim();
+          if (prevBody && incBody) {
+            return prevBody === incBody;
+          }
           return true;
         }
         return String(m.body || "").trim() === String(incoming.body || "").trim();
       });
+      if (idx === -1 && incoming.mediaType && incoming.mediaType !== "chat") {
+        idx = list.findIndex((m) => (m.isOptimistic || String(m.id || "").startsWith("pending_")) && m.mediaType === incoming.mediaType);
+      }
     }
     if (idx !== -1) {
       const prevMsg = list[idx];
@@ -646,6 +654,8 @@ const reducer = (state, action) => {
       updated[idx] = {
         ...prevMsg,
         ...incoming,
+        isOptimistic: Boolean(incoming.isOptimistic),
+        uploadProgress: incoming.isOptimistic ? incoming.uploadProgress : undefined,
         ack: Math.max(Number(prevMsg.ack || 0), Number(incoming.ack || 0)),
         quotedMsg: incoming.quotedMsg !== undefined ? incoming.quotedMsg : prevMsg.quotedMsg,
         createdAt: isSameMessageInPlace ? (prevMsg.createdAt || incoming.createdAt) : incoming.createdAt,
@@ -703,9 +713,11 @@ const reducer = (state, action) => {
       updated[messageIndex] = {
         ...prevMessage,
         ...messageToUpdate,
-        quotedMsg: messageToUpdate.quotedMsg || prevMessage.quotedMsg,
+        ack: Math.max(Number(prevMessage.ack || 0), Number(messageToUpdate.ack || 0)),
+        createdAt: prevMessage.createdAt || messageToUpdate.createdAt,
+        quotedMsg: messageToUpdate.quotedMsg !== undefined ? messageToUpdate.quotedMsg : prevMessage.quotedMsg,
       };
-      return sortMessages(updated);
+      return updated;
     }
 
     return state;
@@ -1117,7 +1129,9 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
           type: "UPDATE_MESSAGE",
           payload: {
             ...data.message,
-            body: data.message.body || "Mensaje editado"
+            body: data.message.body !== undefined && data.message.body !== null
+              ? data.message.body
+              : (data.message.isEdited ? "Mensaje editado" : "")
           }
         });
 

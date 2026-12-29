@@ -50,6 +50,21 @@ import { getCachedQuickMessages } from "../../helpers/quickMessagesCache";
 import { getTicketDraft, setTicketDraft, clearTicketDraft } from "../../helpers/ticketDrafts";
 const Mp3Recorder = new MicRecorder({ bitRate: 128 });
 
+// Cola FIFO por ticket para garantizar que envíos rápidos seguidos salgan en orden estricto
+const ticketSendQueues = new Map();
+const enqueueTicketSend = (ticketKey, taskFn) => {
+  const key = String(ticketKey);
+  const prev = ticketSendQueues.get(key) || Promise.resolve();
+  const next = prev.then(() => taskFn(), () => taskFn());
+  const tracked = next.finally(() => {
+    if (ticketSendQueues.get(key) === tracked) {
+      ticketSendQueues.delete(key);
+    }
+  });
+  ticketSendQueues.set(key, tracked);
+  return tracked;
+};
+
 const useStyles = makeStyles((theme) => ({
   mainWrapper: {
     backgroundColor: theme.palette.bordabox,
@@ -1655,12 +1670,14 @@ const MessageInputCustom = (props) => {
     pendingAutoCloseRef.current = null;
 
     try {
-      const activeChannelType = await resolveChannelType();
-      if (["whatsapp_business", "baileys", "evolution", "whatsapp", "facebook_messenger"].includes(activeChannelType)) {
-        await api.post(`/messages/${targetTicketId}`, message);
-      } else {
-        await api.post(`/hub-message/${targetTicketId}`, message);
-      }
+      await enqueueTicketSend(targetTicketId, async () => {
+        const activeChannelType = await resolveChannelType();
+        if (["whatsapp_business", "baileys", "evolution", "whatsapp", "facebook_messenger"].includes(activeChannelType)) {
+          await api.post(`/messages/${targetTicketId}`, message);
+        } else {
+          await api.post(`/hub-message/${targetTicketId}`, message);
+        }
+      });
       if (!currentPrivate && autoCloseMinutes) {
         scheduleQuickAutoClose(autoCloseMinutes, targetTicketId);
       }
