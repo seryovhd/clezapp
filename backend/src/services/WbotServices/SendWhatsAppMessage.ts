@@ -19,7 +19,24 @@ interface Request {
   ticket: Ticket;
   quotedMsg?: Message;
   isForwarded?: boolean;
+  asyncDispatch?: boolean;
 }
+
+const ticketDispatchQueues = new Map<number, Promise<any>>();
+const enqueueBackendTicketSend = <T>(
+  ticketId: number,
+  taskFn: () => Promise<T>
+): Promise<T> => {
+  const prev = ticketDispatchQueues.get(ticketId) || Promise.resolve();
+  const next = prev.then(() => taskFn(), () => taskFn());
+  const tracked = next.finally(() => {
+    if (ticketDispatchQueues.get(ticketId) === tracked) {
+      ticketDispatchQueues.delete(ticketId);
+    }
+  });
+  ticketDispatchQueues.set(ticketId, tracked);
+  return tracked;
+};
 
 const createPendingMessage = async (
   ticket: Ticket,
@@ -164,7 +181,8 @@ const SendWhatsAppMessage = async ({
   body,
   ticket,
   quotedMsg,
-  isForwarded = false
+  isForwarded = false,
+  asyncDispatch = false
 }: Request): Promise<WAMessage> => {
   try {
     if (!ticket.whatsappId) {
@@ -236,53 +254,64 @@ const SendWhatsAppMessage = async ({
       const evoRemoteJid = destination.includes("@") ? destination : `${destination}@s.whatsapp.net`;
       const { pendingId, createdAt: pendingCreatedAt } = await createPendingMessage(ticket, formattedText, evoRemoteJid, quotedMsgIdToSave);
 
-      let sentRes: any;
-      try {
-        sentRes = await EvolutionApiService.sendTextMessage(
-          ticket.whatsapp,
-          destination,
-          formattedText,
-          {
-            quoted: quotedPayload,
-            quotedMessageId: quotedMsgIdToSave
-          }
-        );
-      } catch (evoSendErr: any) {
-        if (quotedPayload || quotedMsgIdToSave) {
-          logger.warn(`[Evolution] Falló envío con cita (${evoSendErr?.message}), reintentando sin cita para asegurar entrega...`);
-          try {
-            sentRes = await EvolutionApiService.sendTextMessage(
-              ticket.whatsapp,
-              destination,
-              formattedText
-            );
-          } catch (retryErr) {
+      const dispatchEvolution = async (): Promise<any> => {
+        let sentRes: any;
+        try {
+          sentRes = await EvolutionApiService.sendTextMessage(
+            ticket.whatsapp,
+            destination,
+            formattedText,
+            {
+              quoted: quotedPayload,
+              quotedMessageId: quotedMsgIdToSave
+            }
+          );
+        } catch (evoSendErr: any) {
+          if (quotedPayload || quotedMsgIdToSave) {
+            logger.warn(`[Evolution] Falló envío con cita (${evoSendErr?.message}), reintentando sin cita para asegurar entrega...`);
+            try {
+              sentRes = await EvolutionApiService.sendTextMessage(
+                ticket.whatsapp,
+                destination,
+                formattedText
+              );
+            } catch (retryErr) {
+              await rollbackPendingMessage(pendingId, ticket);
+              throw retryErr;
+            }
+          } else {
             await rollbackPendingMessage(pendingId, ticket);
-            throw retryErr;
+            throw evoSendErr;
           }
-        } else {
-          await rollbackPendingMessage(pendingId, ticket);
-          throw evoSendErr;
         }
+
+        const messageId = sentRes?.key?.id || sentRes?.id || `evo_${Date.now()}`;
+        finalizePendingMessage(
+          pendingId,
+          messageId,
+          ticket,
+          formattedText,
+          evoRemoteJid,
+          quotedMsgIdToSave,
+          undefined,
+          pendingCreatedAt,
+          quotedMsg
+        ).catch((err) => {
+          logger.warn("[Evolution] Error en finalizePendingMessage async:", err);
+        });
+
+        logger.info(`[Evolution] Mensaje enviado al ticket ${ticket.id} - ${ticket.contact.number}`);
+        return sentRes;
+      };
+
+      if (asyncDispatch) {
+        enqueueBackendTicketSend(ticket.id, dispatchEvolution).catch((err) => {
+          logger.error(`[Evolution] Error en envío encolado ticket ${ticket.id}:`, err);
+        });
+        return { key: { id: pendingId } } as any;
       }
 
-      const messageId = sentRes?.key?.id || sentRes?.id || `evo_${Date.now()}`;
-      finalizePendingMessage(
-        pendingId,
-        messageId,
-        ticket,
-        formattedText,
-        evoRemoteJid,
-        quotedMsgIdToSave,
-        undefined,
-        pendingCreatedAt,
-        quotedMsg
-      ).catch((err) => {
-        logger.warn("[Evolution] Error en finalizePendingMessage async:", err);
-      });
-
-      logger.info(`[Evolution] Mensaje enviado al ticket ${ticket.id} - ${ticket.contact.number}`);
-      return sentRes as any;
+      return (await dispatchEvolution()) as any;
     }
 
     let options: any = undefined;
@@ -352,9 +381,6 @@ const SendWhatsAppMessage = async ({
     }
 
     const formattedText = formatBody(body, ticket.contact);
-    // Iniciar pre-guardado ack=0 en paralelo para no retrasar el disparo de wbot.sendMessage
-    const pendingPromise = createPendingMessage(ticket, formattedText, number, quotedMsgIdToSave);
-
     const messagePayload = {
       text: formattedText,
       contextInfo: {
@@ -371,50 +397,63 @@ const SendWhatsAppMessage = async ({
         )
       ]);
 
-    let sentMessage: WAMessage;
-    try {
-      sentMessage = await sendWithTimeout(options);
-    } catch (sendErr: any) {
+    const dispatchBaileys = async (
+      pendingPromise: Promise<{ pendingId: string; createdAt: string }>
+    ): Promise<WAMessage> => {
+      let sentMessage: WAMessage;
       try {
-        if (options) {
-          logger.warn(`[Baileys] Error enviando mensaje con cita al ticket ${ticket.id} (${sendErr?.message}), reintentando sin cita para asegurar entrega...`);
-          sentMessage = await sendWithTimeout(undefined);
-        } else {
-          logger.warn(`[Baileys] Error enviando mensaje al ticket ${ticket.id} (${sendErr?.message}), reintentando en 800ms...`);
-          await new Promise((r) => setTimeout(r, 800));
-          sentMessage = await sendWithTimeout(undefined);
+        sentMessage = await sendWithTimeout(options);
+      } catch (sendErr: any) {
+        try {
+          if (options) {
+            logger.warn(`[Baileys] Error enviando mensaje con cita al ticket ${ticket.id} (${sendErr?.message}), reintentando sin cita para asegurar entrega...`);
+            sentMessage = await sendWithTimeout(undefined);
+          } else {
+            logger.warn(`[Baileys] Error enviando mensaje al ticket ${ticket.id} (${sendErr?.message}), reintentando en 800ms...`);
+            await new Promise((r) => setTimeout(r, 800));
+            sentMessage = await sendWithTimeout(undefined);
+          }
+        } catch (finalSendErr) {
+          const { pendingId } = await pendingPromise;
+          await rollbackPendingMessage(pendingId, ticket);
+          throw finalSendErr;
         }
-      } catch (finalSendErr) {
-        const { pendingId } = await pendingPromise;
-        await rollbackPendingMessage(pendingId, ticket);
-        throw finalSendErr;
       }
+
+      const { pendingId, createdAt: pendingCreatedAt } = await pendingPromise;
+      const messageId = sentMessage?.key?.id || `wbot_${Date.now()}`;
+
+      finalizePendingMessage(
+        pendingId,
+        messageId,
+        ticket,
+        formattedText,
+        number,
+        quotedMsgIdToSave,
+        JSON.stringify(sentMessage),
+        pendingCreatedAt,
+        quotedMsg
+      ).catch((err) => {
+        logger.warn("[Baileys] Error en finalizePendingMessage async:", err);
+      });
+
+      logger.info(`BOT RESPONDIO AL TICKET ${ticket.id} - NUMERO: ${ticket.contact.number}`);
+      return sentMessage;
+    };
+
+    if (asyncDispatch) {
+      const pendingInfo = await createPendingMessage(ticket, formattedText, number, quotedMsgIdToSave);
+      enqueueBackendTicketSend(ticket.id, () =>
+        dispatchBaileys(Promise.resolve(pendingInfo))
+      ).catch((err) => {
+        logger.error(`[Baileys] Error en envío encolado ticket ${ticket.id}:`, err);
+      });
+      return { key: { id: pendingInfo.pendingId } } as any;
     }
 
-    const { pendingId, createdAt: pendingCreatedAt } = await pendingPromise;
-    const messageId = sentMessage?.key?.id || `wbot_${Date.now()}`;
-
-    finalizePendingMessage(
-      pendingId,
-      messageId,
-      ticket,
-      formattedText,
-      number,
-      quotedMsgIdToSave,
-      JSON.stringify(sentMessage),
-      pendingCreatedAt,
-      quotedMsg
-    ).catch((err) => {
-      logger.warn("[Baileys] Error en finalizePendingMessage async:", err);
-    });
-
-    const botResponse = sentMessage.message?.conversation ||
-      sentMessage.message?.extendedTextMessage?.text ||
-      formattedText;
-
-    logger.info(`BOT RESPONDIO AL TICKET ${ticket.id} - NUMERO: ${ticket.contact.number}`);
-
-    return sentMessage;
+    // Iniciar pre-guardado ack=0 en paralelo cuando el llamador espera sentMessage
+    const pendingPromise = createPendingMessage(ticket, formattedText, number, quotedMsgIdToSave);
+    return await dispatchBaileys(pendingPromise);
 
   } catch (err: any) {
     Sentry.captureException(err);

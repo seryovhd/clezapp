@@ -207,7 +207,7 @@ const handleWhatsAppMessage = async (
       })
     );
   } else {
-    await SendWhatsAppMessage({ body, ticket, quotedMsg });
+    await SendWhatsAppMessage({ body, ticket, quotedMsg, asyncDispatch: true });
   }
 };
 
