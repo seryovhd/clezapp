@@ -1554,22 +1554,24 @@ const MessageInputCustom = (props) => {
     const tempIds = tempItems.map((i) => i.tempId);
 
     try {
-      const activeChannelType = await resolveChannelType();
-      const endpoint =
-        activeChannelType && !["whatsapp", "baileys", "evolution", "whatsapp_business", "facebook_messenger"].includes(activeChannelType.toLowerCase())
-          ? `/hub-message/${targetTicketId}`
-          : `/messages/${targetTicketId}`;
+      await enqueueTicketSend(targetTicketId, async () => {
+        const activeChannelType = await resolveChannelType();
+        const endpoint =
+          activeChannelType && !["whatsapp", "baileys", "evolution", "whatsapp_business", "facebook_messenger"].includes(activeChannelType.toLowerCase())
+            ? `/hub-message/${targetTicketId}`
+            : `/messages/${targetTicketId}`;
 
-      await api.post(endpoint, formData, {
-        onUploadProgress: (event) => {
-          if (!event.total) return;
-          const progress = Math.min(99, Math.round((event.loaded * 100) / event.total));
-          window.dispatchEvent(
-            new CustomEvent("clezapp:optimistic-progress", {
-              detail: { tempIds, progress },
-            })
-          );
-        },
+        await api.post(endpoint, formData, {
+          onUploadProgress: (event) => {
+            if (!event.total) return;
+            const progress = Math.min(99, Math.round((event.loaded * 100) / event.total));
+            window.dispatchEvent(
+              new CustomEvent("clezapp:optimistic-progress", {
+                detail: { tempIds, progress },
+              })
+            );
+          },
+        });
       });
 
       if (autoCloseMinutes) {

@@ -187,6 +187,7 @@ const getThumbnailUrl = (url) => {
 
 const ModalImageCors = ({
   imageUrl,
+  previewUrl,
   mediaType = "image",
   isSticker = false,
   isGif = false
@@ -194,6 +195,7 @@ const ModalImageCors = ({
   const classes = useStyles();
   const [isValidUrl, setIsValidUrl] = useState(true);
   const [fallbackToOriginal, setFallbackToOriginal] = useState(false);
+  const [thumbLoaded, setThumbLoaded] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isCopying, setIsCopying] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -358,15 +360,34 @@ const ModalImageCors = ({
           {isGif && <span className={classes.gifBadge}>GIF</span>}
         </div>
       ) : (
-        <img
-          src={activeThumbSrc}
-          alt="Imagen adjunta"
-          className={classes.imageThumbnail}
-          onClick={handleOpenModal}
-          loading="lazy"
-          decoding="async"
-          onError={handleThumbnailError}
-        />
+        <>
+          <img
+            src={previewUrl && !thumbLoaded ? previewUrl : activeThumbSrc}
+            alt="Imagen adjunta"
+            className={classes.imageThumbnail}
+            onClick={handleOpenModal}
+            loading="lazy"
+            decoding="async"
+            onError={previewUrl && !thumbLoaded ? undefined : handleThumbnailError}
+          />
+          {previewUrl && !thumbLoaded && (
+            <img
+              src={activeThumbSrc}
+              alt=""
+              aria-hidden="true"
+              style={{ position: "absolute", width: 0, height: 0, opacity: 0, pointerEvents: "none" }}
+              onLoad={() => {
+                setThumbLoaded(true);
+                try {
+                  if (String(previewUrl).startsWith("blob:")) {
+                    URL.revokeObjectURL(previewUrl);
+                  }
+                } catch (e) {}
+              }}
+              onError={handleThumbnailError}
+            />
+          )}
+        </>
       )}
 
       {/* Visor Modal Unificado con visualización en Alta Calidad (Original) y Descarga */}

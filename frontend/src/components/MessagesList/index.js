@@ -643,9 +643,10 @@ const reducer = (state, action) => {
     }
     if (idx !== -1) {
       const prevMsg = list[idx];
-      if (prevMsg.mediaUrl && String(prevMsg.mediaUrl).startsWith("blob:") && incoming.mediaUrl !== prevMsg.mediaUrl) {
-        try { URL.revokeObjectURL(prevMsg.mediaUrl); } catch (e) {}
-      }
+      const keptPreviewUrl =
+        prevMsg.mediaUrl && String(prevMsg.mediaUrl).startsWith("blob:") && incoming.mediaUrl !== prevMsg.mediaUrl
+          ? prevMsg.mediaUrl
+          : prevMsg.previewUrl;
       const wasPending = Boolean(
         oldId || prevMsg.isOptimistic || String(prevMsg.id || "").startsWith("pending_")
       );
@@ -654,6 +655,7 @@ const reducer = (state, action) => {
       updated[idx] = {
         ...prevMsg,
         ...incoming,
+        previewUrl: keptPreviewUrl,
         isOptimistic: Boolean(incoming.isOptimistic),
         uploadProgress: incoming.isOptimistic ? incoming.uploadProgress : undefined,
         ack: Math.max(Number(prevMsg.ack || 0), Number(incoming.ack || 0)),
@@ -1381,7 +1383,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
             <img
               src={message.mediaUrl}
               alt={message.fileName || "imagen"}
-              style={{ maxWidth: 260, width: "100%", maxHeight: 220, borderRadius: 8, objectFit: "cover", display: "block", opacity: 0.75 }}
+              style={{ maxWidth: 300, width: "auto", maxHeight: 220, height: "auto", borderRadius: 8, objectFit: "cover", display: "block", opacity: 0.75 }}
             />
           ) : message.mediaType === "video" ? (
             <video
@@ -1464,7 +1466,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
       } else if (isStickerMessage(message)) {
         return <ModalImageCors imageUrl={message.mediaUrl} isSticker={true} />;
       } else if (message.mediaType === "image") {
-        return <ModalImageCors imageUrl={message.mediaUrl} />;
+        return <ModalImageCors imageUrl={message.mediaUrl} previewUrl={message.previewUrl} />;
       } else if (message.mediaType === "audio") {
         return <AudioModal url={message.mediaUrl} />;
       } else if (message.mediaType === "video") {
