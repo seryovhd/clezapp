@@ -75,7 +75,8 @@ const finalizePendingMessage = async (
   remoteJid: string,
   quotedMsgId?: string,
   dataJson?: string,
-  originalCreatedAt?: string
+  originalCreatedAt?: string,
+  quotedMsg?: Message
 ): Promise<void> => {
   try {
     // Emitir el reemplazo (reloj -> check) de inmediato en memoria sin esperar el UPDATE/SELECT en BD
@@ -98,6 +99,7 @@ const finalizePendingMessage = async (
             queueId: ticket.queueId,
             remoteJid,
             quotedMsgId,
+            ...(quotedMsg ? { quotedMsg } : {}),
             companyId: ticket.companyId,
             createdAt: ts,
             updatedAt: ts
@@ -273,7 +275,8 @@ const SendWhatsAppMessage = async ({
         evoRemoteJid,
         quotedMsgIdToSave,
         undefined,
-        pendingCreatedAt
+        pendingCreatedAt,
+        quotedMsg
       ).catch((err) => {
         logger.warn("[Evolution] Error en finalizePendingMessage async:", err);
       });
@@ -399,7 +402,8 @@ const SendWhatsAppMessage = async ({
       number,
       quotedMsgIdToSave,
       JSON.stringify(sentMessage),
-      pendingCreatedAt
+      pendingCreatedAt,
+      quotedMsg
     ).catch((err) => {
       logger.warn("[Baileys] Error en finalizePendingMessage async:", err);
     });

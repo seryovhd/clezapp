@@ -641,13 +641,17 @@ const reducer = (state, action) => {
       const wasPending = Boolean(
         oldId || prevMsg.isOptimistic || String(prevMsg.id || "").startsWith("pending_")
       );
+      const isSameMessageInPlace = wasPending || prevMsg.id === incoming.id;
       const updated = [...list];
       updated[idx] = {
+        ...prevMsg,
         ...incoming,
-        createdAt: wasPending ? (prevMsg.createdAt || incoming.createdAt) : incoming.createdAt,
+        ack: Math.max(Number(prevMsg.ack || 0), Number(incoming.ack || 0)),
+        quotedMsg: incoming.quotedMsg !== undefined ? incoming.quotedMsg : prevMsg.quotedMsg,
+        createdAt: isSameMessageInPlace ? (prevMsg.createdAt || incoming.createdAt) : incoming.createdAt,
         _renderKey: prevMsg._renderKey || prevMsg.id,
       };
-      return wasPending ? updated : sortMessages(updated);
+      return isSameMessageInPlace ? updated : sortMessages(updated);
     }
     return sortMessages([...list, incoming]);
   };
