@@ -53,7 +53,7 @@ const ForwardMessageModal = ({ messages, onClose, modalOpen }) => {
 			};
 
 			fetchContacts();
-		}, 500);
+		}, 250);
 		return () => clearTimeout(delayDebounceFn);
 	}, [searchParam, modalOpen]);
 
@@ -65,13 +65,12 @@ const ForwardMessageModal = ({ messages, onClose, modalOpen }) => {
 
 	const handleForwardMessage = async (contactL) => {
 		const responseList = [];
+		setSending(true);
 		for (const message of messages) {
-			setSending(true);
 			try {
 				setMessageSending(message.id);
 				const response = await api.post('/message/forward', { messageId: message.id, contactId: contactL.id, signMessage: signMessage });
 				responseList.push(response);
-				await sleep(300);
 			} catch (error) {
 				toastError(error);
 			}

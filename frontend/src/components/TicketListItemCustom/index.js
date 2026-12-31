@@ -785,16 +785,15 @@ const TicketListItemCustom = ({
   };
 
   const handleDeleteTicket = async (id) => {
-    setLoading(true);
+    setConfirmDeleteOpen(false);
+    window.dispatchEvent(new CustomEvent("clezapp:ticket-deleted", { detail: { ticketId: id } }));
+    if (String(ticketId) === String(id) || String(ticketId) === String(ticket.uuid)) {
+      history.push("/tickets/");
+    }
     try {
       await api.delete(`/tickets/${id}`);
-      if (String(ticketId) === String(id) || String(ticketId) === String(ticket.uuid)) {
-        history.push("/tickets/");
-      }
     } catch (err) {
       toastError(err);
-    } finally {
-      if (isMounted.current) setLoading(false);
     }
   };
 

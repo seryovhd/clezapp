@@ -151,12 +151,13 @@ const TicketActionButtonsCustom = ({ ticket, handleClose }) => {
 	};
 
 	const handleDeleteTicket = async () => {
+		setConfirmationOpen(false);
+		window.dispatchEvent(new CustomEvent("clezapp:ticket-deleted", { detail: { ticketId: ticket.id } }));
+		setCurrentTicket({ id: null, code: null });
+		history.push("/tickets");
 		try {
 			await api.delete(`/tickets/${ticket.id}`);
-			setConfirmationOpen(false);
-			history.push("/tickets");
 		} catch (err) {
-			setConfirmationOpen(false);
 			toastError(err);
 		}
 	};

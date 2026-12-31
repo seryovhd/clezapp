@@ -603,6 +603,14 @@ const TicketsListCustom = (props) => {
     };
     socket.on(`company-${companyId}-settings`, handleSettingsEvent);
 
+    const handleInstantDelete = (e) => {
+      const deletedId = e?.detail?.ticketId;
+      if (deletedId != null) {
+        dispatch({ type: "DELETE_TICKET", payload: Number(deletedId) });
+      }
+    };
+    window.addEventListener("clezapp:ticket-deleted", handleInstantDelete);
+
     return () => {
       if (socketReloadTimer.current) {
         clearTimeout(socketReloadTimer.current);
@@ -618,6 +626,7 @@ const TicketsListCustom = (props) => {
       socket.off(`company-${companyId}-settings`, handleSettingsEvent);
       window.removeEventListener("online", resyncTickets);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("clezapp:ticket-deleted", handleInstantDelete);
       socket.disconnect();
     };
   }, [status, socketManager]);

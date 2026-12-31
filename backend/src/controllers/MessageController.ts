@@ -911,10 +911,15 @@ export const forwardMessage = async (req: Request, res: Response): Promise<Respo
     await SendWhatsAppMessage({
       body: forwardBody || "Mensaje reenviado",
       ticket: targetTicket,
-      isForwarded: true
+      isForwarded: true,
+      asyncDispatch: true
     });
   }
 
-  const fullTicket = await ShowTicketService(targetTicket.id, companyId);
-  return res.status(200).json({ ticket: fullTicket });
+  return res.status(200).json({
+    ticket: {
+      id: targetTicket.id,
+      uuid: targetTicket.uuid
+    }
+  });
 };

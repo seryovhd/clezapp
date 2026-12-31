@@ -1,5 +1,7 @@
 import { Request, Response } from "express";
 import { Op } from "sequelize";
+import AppError from "../errors/AppError";
+import { logger } from "../utils/logger";
 import { getIO } from "../libs/socket";
 import Ticket from "../models/Ticket";
 import Tag from "../models/Tag";
@@ -270,9 +272,14 @@ export const remove = async (
   const { ticketId } = req.params;
   const { companyId } = req.user;
 
-  await ShowTicketService(ticketId, companyId);
+  const ticket = await Ticket.findOne({
+    where: { id: Number(ticketId), companyId },
+    attributes: ["id", "status", "queueId", "companyId"]
+  });
 
-  const ticket = await DeleteTicketService(ticketId);
+  if (!ticket) {
+    throw new AppError("ERR_NO_TICKET_FOUND", 404);
+  }
 
   const io = getIO();
   io.to(ticketId)
@@ -284,6 +291,11 @@ export const remove = async (
       action: "delete",
       ticketId: +ticketId
     });
+
+  // Ejecutar la eliminación pesada de mensajes/trackings en segundo plano
+  DeleteTicketService(ticketId).catch((err) => {
+    logger.error(`[DeleteTicket] Error eliminando ticket ${ticketId} en segundo plano:`, err);
+  });
 
   return res.status(200).json({ message: "ticket deleted" });
 };
