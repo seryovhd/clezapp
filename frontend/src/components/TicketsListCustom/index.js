@@ -606,7 +606,7 @@ const TicketsListCustom = (props) => {
     const handleInstantDelete = (e) => {
       const deletedId = e?.detail?.ticketId;
       if (deletedId != null) {
-        dispatch({ type: "DELETE_TICKET", payload: Number(deletedId) });
+        setTicketsList((prev) => prev.filter((t) => Number(t.id) !== Number(deletedId)));
       }
     };
     window.addEventListener("clezapp:ticket-deleted", handleInstantDelete);
